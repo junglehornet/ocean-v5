@@ -1,0 +1,125 @@
+package pros;
+
+// MotorGroup drives several motors as one, such as one side of a drivetrain.
+// Commands go to every motor; telemetry reads the average (or the first
+// motor, for configuration). Use a pointer receiver so the group isn't copied.
+struct MotorGroup { motors []Motor; }
+
+// NewMotorGroup builds a group from signed smart ports (negative = reversed).
+func NewMotorGroup(ports ...int) MotorGroup {
+    group: MotorGroup;
+    for (_, port := range ports) { group.motors.append(NewMotor(port)); }
+    return group;
+}
+
+// Add appends a motor to the group.
+func (g *MotorGroup) Add(motor Motor) { g.motors.append(motor); }
+
+// Len returns the number of motors.
+func (g *MotorGroup) Len() int { return len(g.motors); }
+
+// At returns the motor at index i.
+func (g *MotorGroup) At(i int) Motor { return g.motors[i]; }
+
+func (g *MotorGroup) Move(value int) bool {
+    all := true;
+    for (_, m := range g.motors) { if (!m.Move(value)) all = false; }
+    return all;
+}
+
+func (g *MotorGroup) MoveVoltage(millivolts int) bool {
+    all := true;
+    for (_, m := range g.motors) { if (!m.MoveVoltage(millivolts)) all = false; }
+    return all;
+}
+
+func (g *MotorGroup) MoveVelocity(rpm int) bool {
+    all := true;
+    for (_, m := range g.motors) { if (!m.MoveVelocity(rpm)) all = false; }
+    return all;
+}
+
+func (g *MotorGroup) MoveAbsolute(position float, rpm int) bool {
+    all := true;
+    for (_, m := range g.motors) { if (!m.MoveAbsolute(position, rpm)) all = false; }
+    return all;
+}
+
+func (g *MotorGroup) MoveRelative(position float, rpm int) bool {
+    all := true;
+    for (_, m := range g.motors) { if (!m.MoveRelative(position, rpm)) all = false; }
+    return all;
+}
+
+func (g *MotorGroup) Brake() bool {
+    all := true;
+    for (_, m := range g.motors) { if (!m.Brake()) all = false; }
+    return all;
+}
+
+func (g *MotorGroup) Stop() bool { return g.Move(0); }
+
+func (g *MotorGroup) TarePosition() bool {
+    all := true;
+    for (_, m := range g.motors) { if (!m.TarePosition()) all = false; }
+    return all;
+}
+
+func (g *MotorGroup) SetBrakeMode(mode BrakeMode) bool {
+    all := true;
+    for (_, m := range g.motors) { if (!m.SetBrakeMode(mode)) all = false; }
+    return all;
+}
+
+func (g *MotorGroup) SetGearing(gearset Gearset) bool {
+    all := true;
+    for (_, m := range g.motors) { if (!m.SetGearing(gearset)) all = false; }
+    return all;
+}
+
+func (g *MotorGroup) SetEncoderUnits(units EncoderUnits) bool {
+    all := true;
+    for (_, m := range g.motors) { if (!m.SetEncoderUnits(units)) all = false; }
+    return all;
+}
+
+func (g *MotorGroup) SetCurrentLimit(milliamps int) bool {
+    all := true;
+    for (_, m := range g.motors) { if (!m.SetCurrentLimit(milliamps)) all = false; }
+    return all;
+}
+
+// Position returns the average position, skipping motors that report errors.
+func (g *MotorGroup) Position() float {
+    total := 0.0;
+    count := 0;
+    for (_, m := range g.motors) {
+        p := m.Position();
+        if (!IsErrFloat(p)) { total += p; count++; }
+    }
+    if (count == 0) return ErrFloat;
+    return total / count;
+}
+
+// Velocity returns the average velocity in RPM, skipping motors with errors.
+func (g *MotorGroup) Velocity() float {
+    total := 0.0;
+    count := 0;
+    for (_, m := range g.motors) {
+        v := m.Velocity();
+        if (!IsErrFloat(v)) { total += v; count++; }
+    }
+    if (count == 0) return ErrFloat;
+    return total / count;
+}
+
+// Temperature returns the hottest motor's temperature in degrees Celsius.
+func (g *MotorGroup) Temperature() float {
+    hottest := ErrFloat;
+    for (_, m := range g.motors) {
+        t := m.Temperature();
+        if (IsErrFloat(t)) continue;
+        if (IsErrFloat(hottest) || t > hottest) hottest = t;
+    }
+    return hottest;
+}

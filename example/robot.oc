@@ -1,0 +1,99 @@
+// Package robot is an example PROS program written in Ocean. It exports the
+// C entry points PROS calls (initialize, autonomous, opcontrol, ...) with
+// `extern func`, and keeps the behaviour in ordinary Ocean functions.
+package robot;
+
+import "ocean-v5/pros";
+
+struct Robot {
+    left pros.MotorGroup;
+    right pros.MotorGroup;
+    intake pros.Motor;
+    clamp pros.Pneumatic;
+    imu pros.Imu;
+    master pros.Controller;
+}
+
+bot: Robot;
+
+func setup() {
+    bot.left = pros.NewMotorGroup(-1, -2, -3);
+    bot.right = pros.NewMotorGroup(4, 5, 6);
+    bot.left.SetGearing(pros.Gearset.Blue);
+    bot.right.SetGearing(pros.Gearset.Blue);
+    bot.left.SetBrakeMode(pros.BrakeMode.Brake);
+    bot.right.SetBrakeMode(pros.BrakeMode.Brake);
+    bot.intake = pros.NewMotorWith(7, pros.Gearset.Green, pros.BrakeMode.Coast);
+    bot.clamp = pros.NewPneumatic('A', false);
+    bot.imu = pros.NewImu(10);
+    bot.master = pros.Master();
+    bot.imu.ResetBlocking();
+}
+
+// arcade mixes forward and turn sticks into left/right outputs.
+func arcade(forward, turn int) (int, int) { return forward + turn, forward - turn; }
+
+// driveFor drives straight at power for ms milliseconds.
+func driveFor(power, ms int) {
+    bot.left.Move(power);
+    bot.right.Move(power);
+    pros.Delay(ms);
+    bot.left.Brake();
+    bot.right.Brake();
+}
+
+// turnTo turns in place until the IMU heading is within 2 degrees of target.
+func turnTo(target float) {
+    timer := pros.NewTimer();
+    for (i := 0; i < 300; i++) {
+        error := target - bot.imu.Heading();
+        if (error > 180) error -= 360;
+        if (error < -180) error += 360;
+        if (error < 2 && error > -2) break;
+        power := (error * 1.5)->int;
+        bot.left.Move(power);
+        bot.right.Move(-power);
+        timer.Wait(10);
+    }
+    bot.left.Brake();
+    bot.right.Brake();
+}
+
+func runAutonomous() {
+    bot.clamp.Set(true);
+    driveFor(80, 800);
+    turnTo(90.0);
+    bot.intake.MoveVelocity(200);
+    driveFor(60, 600);
+    bot.intake.Stop();
+}
+
+func runOpcontrol() {
+    timer := pros.NewTimer();
+    for (;;) {
+        left, right := arcade(
+            bot.master.Analog(pros.Analog.LeftY),
+            bot.master.Analog(pros.Analog.RightX));
+        bot.left.Move(left);
+        bot.right.Move(right);
+
+        if (bot.master.Pressed(pros.Button.R1)) {
+            bot.intake.Move(127);
+        } else if (bot.master.Pressed(pros.Button.R2)) {
+            bot.intake.Move(-127);
+        } else {
+            bot.intake.Stop();
+        }
+
+        if (bot.master.NewPress(pros.Button.A)) bot.clamp.Toggle();
+
+        timer.Wait(20);
+    }
+}
+
+// PROS entry points.
+extern func initialize() { setup(); }
+extern func disabled() {}
+extern func competition_initialize() {}
+extern func autonomous() { runAutonomous(); }
+extern func opcontrol() { runOpcontrol(); }

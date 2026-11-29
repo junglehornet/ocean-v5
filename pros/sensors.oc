@@ -1,0 +1,133 @@
+package pros;
+
+extern i32 rotation_reset(u8 port);
+extern i32 rotation_reset_position(u8 port);
+extern i32 rotation_set_data_rate(u8 port, u32 rate);
+extern i32 rotation_set_position(u8 port, i32 position);
+extern i32 rotation_get_position(u8 port);
+extern i32 rotation_get_velocity(u8 port);
+extern i32 rotation_get_angle(u8 port);
+extern i32 rotation_set_reversed(u8 port, bool value);
+extern i32 rotation_reverse(u8 port);
+extern i32 rotation_get_reversed(u8 port);
+
+extern i32 distance_get(u8 port);
+extern i32 distance_get_confidence(u8 port);
+extern i32 distance_get_object_size(u8 port);
+extern f64 distance_get_object_velocity(u8 port);
+
+extern f64 optical_get_hue(u8 port);
+extern f64 optical_get_saturation(u8 port);
+extern f64 optical_get_brightness(u8 port);
+extern i32 optical_get_proximity(u8 port);
+extern i32 optical_set_led_pwm(u8 port, u8 value);
+extern i32 optical_get_led_pwm(u8 port);
+extern i32 optical_enable_gesture(u8 port);
+extern i32 optical_disable_gesture(u8 port);
+extern i32 optical_set_integration_time(u8 port, f64 time);
+extern f64 optical_get_integration_time(u8 port);
+
+// Rotation is a V5 rotation sensor.
+struct Rotation { port u8; }
+
+func NewRotation(port int) Rotation { return Rotation{smartPort(port)}; }
+
+// NewRotationReversed returns a rotation sensor that counts the other way.
+func NewRotationReversed(port int) Rotation {
+    s := NewRotation(port);
+    s.SetReversed(true);
+    return s;
+}
+
+func (s Rotation) Port() int { return s.port->int; }
+
+// Reset re-zeroes the sensor to its absolute angle.
+func (s Rotation) Reset() bool { return ok(extern.rotation_reset(s.port)); }
+
+// ResetPosition sets the cumulative position to zero.
+func (s Rotation) ResetPosition() bool { return ok(extern.rotation_reset_position(s.port)); }
+
+// SetPosition sets the cumulative position in centidegrees.
+func (s Rotation) SetPosition(centidegrees int) bool {
+    return ok(extern.rotation_set_position(s.port, centidegrees->i32));
+}
+
+// SetDataRate sets the sample period in milliseconds (minimum 5).
+func (s Rotation) SetDataRate(ms int) bool {
+    return ok(extern.rotation_set_data_rate(s.port, ms->u32));
+}
+
+// Position is cumulative rotation in centidegrees.
+func (s Rotation) Position() int { return extern.rotation_get_position(s.port)->int; }
+
+// Velocity is centidegrees per second.
+func (s Rotation) Velocity() int { return extern.rotation_get_velocity(s.port)->int; }
+
+// Angle is the absolute angle in centidegrees, 0-35999.
+func (s Rotation) Angle() int { return extern.rotation_get_angle(s.port)->int; }
+
+func (s Rotation) SetReversed(reversed bool) bool {
+    return ok(extern.rotation_set_reversed(s.port, reversed));
+}
+
+// Reverse flips the current direction.
+func (s Rotation) Reverse() bool { return ok(extern.rotation_reverse(s.port)); }
+
+func (s Rotation) IsReversed() bool { return extern.rotation_get_reversed(s.port) == 1; }
+
+// Distance is a V5 distance sensor.
+struct Distance { port u8; }
+
+func NewDistance(port int) Distance { return Distance{smartPort(port)}; }
+
+func (s Distance) Port() int { return s.port->int; }
+
+// Get returns millimetres to the object, or 9999 when nothing is detected.
+func (s Distance) Get() int { return extern.distance_get(s.port)->int; }
+
+// Confidence is 0-63; it is only meaningful beyond about 200 mm.
+func (s Distance) Confidence() int { return extern.distance_get_confidence(s.port)->int; }
+
+// ObjectSize is a relative size estimate, 0-400.
+func (s Distance) ObjectSize() int { return extern.distance_get_object_size(s.port)->int; }
+
+// ObjectVelocity is metres per second toward or away from the sensor.
+func (s Distance) ObjectVelocity() float { return extern.distance_get_object_velocity(s.port); }
+
+// Optical is a V5 optical (colour) sensor.
+//
+// RGB, raw and gesture readings return C structs by value and are not wrapped.
+struct Optical { port u8; }
+
+func NewOptical(port int) Optical { return Optical{smartPort(port)}; }
+
+func (s Optical) Port() int { return s.port->int; }
+
+// Hue is 0-359.999 degrees.
+func (s Optical) Hue() float { return extern.optical_get_hue(s.port); }
+
+// Saturation is 0-1.
+func (s Optical) Saturation() float { return extern.optical_get_saturation(s.port); }
+
+// Brightness is 0-1.
+func (s Optical) Brightness() float { return extern.optical_get_brightness(s.port); }
+
+// Proximity is 0 (far) to 255 (close).
+func (s Optical) Proximity() int { return extern.optical_get_proximity(s.port)->int; }
+
+// SetLed sets the white LED brightness, 0-100 percent.
+func (s Optical) SetLed(percent int) bool {
+    return ok(extern.optical_set_led_pwm(s.port, percent->u8));
+}
+
+func (s Optical) Led() int { return extern.optical_get_led_pwm(s.port)->int; }
+
+func (s Optical) EnableGesture() bool { return ok(extern.optical_enable_gesture(s.port)); }
+func (s Optical) DisableGesture() bool { return ok(extern.optical_disable_gesture(s.port)); }
+
+// SetIntegrationTime sets the sample time in milliseconds (3-712).
+func (s Optical) SetIntegrationTime(ms float) bool {
+    return ok(extern.optical_set_integration_time(s.port, ms));
+}
+
+func (s Optical) IntegrationTime() float { return extern.optical_get_integration_time(s.port); }

@@ -1,0 +1,139 @@
+package pros;
+
+extern i32 adi_port_set_config(u8 port, i32 config);
+extern i32 adi_port_get_value(u8 port);
+extern i32 adi_port_set_value(u8 port, i32 value);
+extern i32 adi_analog_calibrate(u8 port);
+extern i32 adi_analog_read(u8 port);
+extern i32 adi_analog_read_calibrated(u8 port);
+extern i32 adi_analog_read_calibrated_HR(u8 port);
+extern i32 adi_digital_read(u8 port);
+extern i32 adi_digital_get_new_press(u8 port);
+extern i32 adi_digital_write(u8 port, bool value);
+extern i32 adi_motor_set(u8 port, i8 speed);
+extern i32 adi_motor_get(u8 port);
+extern i32 adi_motor_stop(u8 port);
+extern i32 adi_encoder_init(u8 port_top, u8 port_bottom, bool reverse);
+extern i32 adi_encoder_get(i32 enc);
+extern i32 adi_encoder_reset(i32 enc);
+extern i32 adi_encoder_shutdown(i32 enc);
+extern i32 adi_ultrasonic_init(u8 port_ping, u8 port_echo);
+extern i32 adi_ultrasonic_get(i32 ult);
+extern i32 adi_ultrasonic_shutdown(i32 ult);
+
+// adi_port_config_e_t values used here.
+func adiAnalogIn() i32 { return 0; }
+func adiDigitalIn() i32 { return 2; }
+func adiDigitalOut() i32 { return 3; }
+func adiLegacyPwm() i32 { return 13; }
+
+// ADI ports below are given as 1-8 or as a character 'a'-'h' / 'A'-'H'.
+
+// AdiDigitalOut drives a three-wire digital output: a solenoid, an LED, etc.
+struct AdiDigitalOut { port u8; state bool; }
+
+func NewAdiDigitalOut(port int, initial bool) AdiDigitalOut {
+    out := AdiDigitalOut{adiPort(port), initial};
+    extern.adi_port_set_config(out.port, adiDigitalOut());
+    extern.adi_digital_write(out.port, initial);
+    return out;
+}
+
+func (o *AdiDigitalOut) Set(value bool) bool {
+    o.state = value;
+    return ok(extern.adi_digital_write(o.port, value));
+}
+
+// Toggle inverts the output and returns the new state.
+func (o *AdiDigitalOut) Toggle() bool {
+    o.Set(!o.state);
+    return o.state;
+}
+
+func (o *AdiDigitalOut) State() bool { return o.state; }
+
+// Pneumatic is a single-acting solenoid on a digital output.
+type Pneumatic = AdiDigitalOut;
+
+func NewPneumatic(port int, extended bool) Pneumatic { return NewAdiDigitalOut(port, extended); }
+
+// AdiDigitalIn reads a three-wire digital input such as a bumper or limit switch.
+struct AdiDigitalIn { port u8; }
+
+func NewAdiDigitalIn(port int) AdiDigitalIn {
+    input := AdiDigitalIn{adiPort(port)};
+    extern.adi_port_set_config(input.port, adiDigitalIn());
+    return input;
+}
+
+func (i AdiDigitalIn) Get() bool { return extern.adi_digital_read(i.port) == 1; }
+
+// NewPress reports a press only once until release (tracked per task by PROS).
+func (i AdiDigitalIn) NewPress() bool { return extern.adi_digital_get_new_press(i.port) == 1; }
+
+// AdiAnalogIn reads a three-wire analog input: potentiometer, line sensor, etc.
+struct AdiAnalogIn { port u8; }
+
+func NewAdiAnalogIn(port int) AdiAnalogIn {
+    input := AdiAnalogIn{adiPort(port)};
+    extern.adi_port_set_config(input.port, adiAnalogIn());
+    return input;
+}
+
+// Calibrate samples the input for about 500 ms and returns the baseline.
+func (i AdiAnalogIn) Calibrate() int { return extern.adi_analog_calibrate(i.port)->int; }
+
+// Get returns the raw 12-bit reading, 0-4095.
+func (i AdiAnalogIn) Get() int { return extern.adi_analog_read(i.port)->int; }
+
+// Calibrated returns the reading minus the Calibrate baseline.
+func (i AdiAnalogIn) Calibrated() int { return extern.adi_analog_read_calibrated(i.port)->int; }
+
+// CalibratedHR returns a 16-bit calibrated reading for integrating sensors.
+func (i AdiAnalogIn) CalibratedHR() int {
+    return extern.adi_analog_read_calibrated_HR(i.port)->int;
+}
+
+// AdiMotor is a legacy 393 motor (through a motor controller 29) or servo.
+struct AdiMotor { port u8; }
+
+func NewAdiMotor(port int) AdiMotor {
+    m := AdiMotor{adiPort(port)};
+    extern.adi_port_set_config(m.port, adiLegacyPwm());
+    return m;
+}
+
+// Set takes -127 to 127; values outside are clamped.
+func (m AdiMotor) Set(speed int) bool {
+    if (speed > 127) speed = 127;
+    if (speed < -127) speed = -127;
+    return ok(extern.adi_motor_set(m.port, speed->i8));
+}
+
+func (m AdiMotor) Get() int { return extern.adi_motor_get(m.port)->int; }
+func (m AdiMotor) Stop() bool { return ok(extern.adi_motor_stop(m.port)); }
+
+// AdiEncoder is a legacy quadrature encoder on two adjacent ports.
+struct AdiEncoder { handle i32; }
+
+// NewAdiEncoder takes the top and bottom ports (top must be odd: A, C, E, G).
+func NewAdiEncoder(top, bottom int, reversed bool) AdiEncoder {
+    return AdiEncoder{extern.adi_encoder_init(adiPort(top), adiPort(bottom), reversed)};
+}
+
+// Get returns ticks; there are 360 per revolution.
+func (e AdiEncoder) Get() int { return extern.adi_encoder_get(e.handle)->int; }
+func (e AdiEncoder) Reset() bool { return ok(extern.adi_encoder_reset(e.handle)); }
+func (e AdiEncoder) Shutdown() bool { return ok(extern.adi_encoder_shutdown(e.handle)); }
+
+// AdiUltrasonic is a legacy ultrasonic rangefinder.
+struct AdiUltrasonic { handle i32; }
+
+// NewAdiUltrasonic takes the ping (output, odd port) and echo (input) ports.
+func NewAdiUltrasonic(ping, echo int) AdiUltrasonic {
+    return AdiUltrasonic{extern.adi_ultrasonic_init(adiPort(ping), adiPort(echo))};
+}
+
+// Get returns centimetres, or 0 when nothing is in range.
+func (u AdiUltrasonic) Get() int { return extern.adi_ultrasonic_get(u.handle)->int; }
+func (u AdiUltrasonic) Shutdown() bool { return ok(extern.adi_ultrasonic_shutdown(u.handle)); }

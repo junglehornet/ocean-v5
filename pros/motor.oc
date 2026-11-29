@@ -1,0 +1,251 @@
+package pros;
+
+extern i32 motor_move(i8 port, i32 voltage);
+extern i32 motor_brake(i8 port);
+extern i32 motor_move_absolute(i8 port, f64 position, i32 velocity);
+extern i32 motor_move_relative(i8 port, f64 position, i32 velocity);
+extern i32 motor_move_velocity(i8 port, i32 velocity);
+extern i32 motor_move_voltage(i8 port, i32 voltage);
+extern i32 motor_modify_profiled_velocity(i8 port, i32 velocity);
+extern f64 motor_get_target_position(i8 port);
+extern i32 motor_get_target_velocity(i8 port);
+extern f64 motor_get_actual_velocity(i8 port);
+extern i32 motor_get_current_draw(i8 port);
+extern i32 motor_get_direction(i8 port);
+extern f64 motor_get_efficiency(i8 port);
+extern i32 motor_is_over_current(i8 port);
+extern i32 motor_is_over_temp(i8 port);
+extern u32 motor_get_faults(i8 port);
+extern u32 motor_get_flags(i8 port);
+extern f64 motor_get_position(i8 port);
+extern f64 motor_get_power(i8 port);
+extern f64 motor_get_temperature(i8 port);
+extern f64 motor_get_torque(i8 port);
+extern i32 motor_get_voltage(i8 port);
+extern i32 motor_set_zero_position(i8 port, f64 position);
+extern i32 motor_tare_position(i8 port);
+extern i32 motor_set_brake_mode(i8 port, i32 mode);
+extern i32 motor_set_current_limit(i8 port, i32 limit);
+extern i32 motor_set_encoder_units(i8 port, i32 units);
+extern i32 motor_set_gearing(i8 port, i32 gearset);
+extern i32 motor_set_reversed(i8 port, bool reverse);
+extern i32 motor_set_voltage_limit(i8 port, i32 limit);
+extern i32 motor_get_brake_mode(i8 port);
+extern i32 motor_get_current_limit(i8 port);
+extern i32 motor_get_encoder_units(i8 port);
+extern i32 motor_get_gearing(i8 port);
+extern i32 motor_get_voltage_limit(i8 port);
+extern i32 motor_is_reversed(i8 port);
+
+// BrakeMode is motor_brake_mode_e_t: what a motor does when told to stop.
+enum BrakeMode { Coast, Brake, Hold, }
+
+func (m BrakeMode) raw() i32 {
+    match (m) {
+        BrakeMode.Coast => return 0;
+        BrakeMode.Brake => return 1;
+        BrakeMode.Hold => return 2;
+    }
+    return 0;
+}
+
+func brakeModeFrom(value i32) BrakeMode {
+    if (value == 1) return BrakeMode.Brake;
+    if (value == 2) return BrakeMode.Hold;
+    return BrakeMode.Coast;
+}
+
+// Gearset is motor_gearset_e_t: the cartridge installed in the motor.
+enum Gearset {
+    Red,   // 36:1, 100 RPM
+    Green, // 18:1, 200 RPM
+    Blue,  // 6:1, 600 RPM
+}
+
+func (g Gearset) raw() i32 {
+    match (g) {
+        Gearset.Red => return 0;
+        Gearset.Green => return 1;
+        Gearset.Blue => return 2;
+    }
+    return 1;
+}
+
+// MaxRPM is the free speed of the cartridge.
+func (g Gearset) MaxRPM() int {
+    match (g) {
+        Gearset.Red => return 100;
+        Gearset.Green => return 200;
+        Gearset.Blue => return 600;
+    }
+    return 200;
+}
+
+func gearsetFrom(value i32) Gearset {
+    if (value == 0) return Gearset.Red;
+    if (value == 2) return Gearset.Blue;
+    return Gearset.Green;
+}
+
+// EncoderUnits is motor_encoder_units_e_t: the unit for positions.
+enum EncoderUnits { Degrees, Rotations, Counts, }
+
+func (u EncoderUnits) raw() i32 {
+    match (u) {
+        EncoderUnits.Degrees => return 0;
+        EncoderUnits.Rotations => return 1;
+        EncoderUnits.Counts => return 2;
+    }
+    return 0;
+}
+
+func encoderUnitsFrom(value i32) EncoderUnits {
+    if (value == 1) return EncoderUnits.Rotations;
+    if (value == 2) return EncoderUnits.Counts;
+    return EncoderUnits.Degrees;
+}
+
+// Motor is a V5 smart motor. A negative port runs the motor reversed,
+// as in PROS 4.
+struct Motor { port i8; }
+
+// NewMotor returns the motor on a smart port (1-21, or -1 to -21 reversed).
+func NewMotor(port int) Motor { return Motor{port->i8}; }
+
+// NewMotorWith returns a motor and configures its cartridge and brake mode.
+func NewMotorWith(port int, gearset Gearset, brake BrakeMode) Motor {
+    m := NewMotor(port);
+    m.SetGearing(gearset);
+    m.SetBrakeMode(brake);
+    return m;
+}
+
+// Port returns the signed port the motor was created with.
+func (m Motor) Port() int { return m.port->int; }
+
+// Movement
+
+// Move sets the output from -127 to 127, like a joystick value.
+func (m Motor) Move(value int) bool { return ok(extern.motor_move(m.port, value->i32)); }
+
+// MoveVoltage sets the output in millivolts, -12000 to 12000.
+func (m Motor) MoveVoltage(millivolts int) bool {
+    return ok(extern.motor_move_voltage(m.port, millivolts->i32));
+}
+
+// MoveVelocity runs the motor's velocity controller at rpm.
+func (m Motor) MoveVelocity(rpm int) bool {
+    return ok(extern.motor_move_velocity(m.port, rpm->i32));
+}
+
+// MoveAbsolute drives to position (in the motor's encoder units) at up to rpm.
+func (m Motor) MoveAbsolute(position float, rpm int) bool {
+    return ok(extern.motor_move_absolute(m.port, position, rpm->i32));
+}
+
+// MoveRelative drives position units from the current target at up to rpm.
+func (m Motor) MoveRelative(position float, rpm int) bool {
+    return ok(extern.motor_move_relative(m.port, position, rpm->i32));
+}
+
+// ModifyProfiledVelocity changes the speed of a running MoveAbsolute/MoveRelative.
+func (m Motor) ModifyProfiledVelocity(rpm int) bool {
+    return ok(extern.motor_modify_profiled_velocity(m.port, rpm->i32));
+}
+
+// Brake stops the motor using its brake mode.
+func (m Motor) Brake() bool { return ok(extern.motor_brake(m.port)); }
+
+// Stop sets the output to zero. With BrakeMode.Coast this lets it spin down.
+func (m Motor) Stop() bool { return m.Move(0); }
+
+// Telemetry
+
+func (m Motor) TargetPosition() float { return extern.motor_get_target_position(m.port); }
+func (m Motor) TargetVelocity() int { return extern.motor_get_target_velocity(m.port)->int; }
+func (m Motor) Velocity() float { return extern.motor_get_actual_velocity(m.port); }
+func (m Motor) Position() float { return extern.motor_get_position(m.port); }
+
+// CurrentDraw returns milliamps.
+func (m Motor) CurrentDraw() int { return extern.motor_get_current_draw(m.port)->int; }
+
+// Direction returns 1 when moving forward and -1 when moving in reverse.
+func (m Motor) Direction() int { return extern.motor_get_direction(m.port)->int; }
+
+// Efficiency returns percent, 0-100.
+func (m Motor) Efficiency() float { return extern.motor_get_efficiency(m.port); }
+
+// Power returns watts.
+func (m Motor) Power() float { return extern.motor_get_power(m.port); }
+
+// Temperature returns degrees Celsius.
+func (m Motor) Temperature() float { return extern.motor_get_temperature(m.port); }
+
+// Torque returns newton-metres.
+func (m Motor) Torque() float { return extern.motor_get_torque(m.port); }
+
+// Voltage returns millivolts.
+func (m Motor) Voltage() int { return extern.motor_get_voltage(m.port)->int; }
+
+func (m Motor) IsOverCurrent() bool { return extern.motor_is_over_current(m.port) == 1; }
+func (m Motor) IsOverTemp() bool { return extern.motor_is_over_temp(m.port) == 1; }
+
+// Faults returns the raw motor_fault_e_t bit mask.
+func (m Motor) Faults() int { return extern.motor_get_faults(m.port)->int; }
+
+// Flags returns the raw motor_flag_e_t bit mask.
+func (m Motor) Flags() int { return extern.motor_get_flags(m.port)->int; }
+
+// Configuration
+
+// SetZeroPosition makes the current position read as position.
+func (m Motor) SetZeroPosition(position float) bool {
+    return ok(extern.motor_set_zero_position(m.port, position));
+}
+
+// TarePosition makes the current position read as zero.
+func (m Motor) TarePosition() bool { return ok(extern.motor_tare_position(m.port)); }
+
+func (m Motor) SetBrakeMode(mode BrakeMode) bool {
+    return ok(extern.motor_set_brake_mode(m.port, mode.raw()));
+}
+func (m Motor) BrakeMode() BrakeMode { return brakeModeFrom(extern.motor_get_brake_mode(m.port)); }
+
+func (m Motor) SetGearing(gearset Gearset) bool {
+    return ok(extern.motor_set_gearing(m.port, gearset.raw()));
+}
+func (m Motor) Gearing() Gearset { return gearsetFrom(extern.motor_get_gearing(m.port)); }
+
+// MaxRPM returns the installed cartridge's free speed (100, 200 or 600), or 0
+// when the gearing can't be read (motor unplugged or wrong port). Unlike
+// Gearing(), it doesn't hide that error, so it's safe for scaling commands.
+func (m Motor) MaxRPM() int {
+    raw := extern.motor_get_gearing(m.port);
+    if (raw < 0 || raw > 2) return 0;
+    return gearsetFrom(raw).MaxRPM();
+}
+
+func (m Motor) SetEncoderUnits(units EncoderUnits) bool {
+    return ok(extern.motor_set_encoder_units(m.port, units.raw()));
+}
+func (m Motor) EncoderUnits() EncoderUnits {
+    return encoderUnitsFrom(extern.motor_get_encoder_units(m.port));
+}
+
+// SetCurrentLimit sets the limit in milliamps.
+func (m Motor) SetCurrentLimit(milliamps int) bool {
+    return ok(extern.motor_set_current_limit(m.port, milliamps->i32));
+}
+func (m Motor) CurrentLimit() int { return extern.motor_get_current_limit(m.port)->int; }
+
+// SetVoltageLimit sets the limit in millivolts.
+func (m Motor) SetVoltageLimit(millivolts int) bool {
+    return ok(extern.motor_set_voltage_limit(m.port, millivolts->i32));
+}
+func (m Motor) VoltageLimit() int { return extern.motor_get_voltage_limit(m.port)->int; }
+
+// SetReversed reverses the motor in addition to any negative port.
+func (m Motor) SetReversed(reversed bool) bool {
+    return ok(extern.motor_set_reversed(m.port, reversed));
+}
+func (m Motor) IsReversed() bool { return extern.motor_is_reversed(m.port) == 1; }

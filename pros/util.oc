@@ -1,0 +1,44 @@
+// Package pros wraps the PROS 4 C API for the VEX V5 brain.
+//
+// Every device is a small struct that remembers its port, with methods that
+// forward to the matching PROS C function through `extern` declarations.
+// Extern declarations are file-scoped in Ocean, so each file declares the C
+// functions it calls.
+//
+// Error handling follows PROS: integer getters return ErrInt (INT32_MAX) and
+// float getters return ErrFloat (+infinity) when the call fails, and PROS sets
+// errno. Commands return true when PROS reports success.
+package pros;
+
+// ErrInt is PROS_ERR, returned by integer getters on failure.
+ErrInt: int = 2147483647;
+
+// ErrFloat is PROS_ERR_F, returned by floating-point getters on failure.
+ErrFloat: float = 1.0 / 0.0;
+
+// IsErr reports whether an integer result from this package is PROS_ERR.
+func IsErr(value int) bool { return value == ErrInt; }
+
+// IsErrFloat reports whether a float result from this package is PROS_ERR_F.
+func IsErrFloat(value float) bool { return value == ErrFloat; }
+
+// cstr copies text into a NUL-terminated byte array whose .data can be
+// passed to C as a `const char*`. Keep the array alive for the call.
+func cstr(text string) []i8 {
+    bytes := text -> ([]i8);
+    bytes.append(0);
+    return bytes;
+}
+
+// ok converts a PROS status code (1 on success) to bool.
+func ok(status i32) bool { return status == 1; }
+
+// smartPort narrows a smart-port number (1-21) to PROS's uint8_t.
+func smartPort(port int) u8 { return port->u8; }
+
+// adiPort normalizes an ADI port given as 1-8, 'a'-'h', or 'A'-'H' to 1-8.
+func adiPort(port int) u8 {
+    if (port >= 'a' && port <= 'h') return (port - 'a' + 1)->u8;
+    if (port >= 'A' && port <= 'H') return (port - 'A' + 1)->u8;
+    return port->u8;
+}

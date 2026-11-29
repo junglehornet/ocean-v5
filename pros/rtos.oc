@@ -1,0 +1,25 @@
+package pros;
+
+extern u32 millis();
+extern u64 micros();
+extern void delay(u32 milliseconds);
+extern void task_delay_until(*u32 prev_time, u32 delta);
+
+// Millis returns milliseconds since PROS started.
+func Millis() int { return extern.millis()->int; }
+
+// Micros returns microseconds since PROS started.
+func Micros() int { return extern.micros()->int; }
+
+// Delay blocks the current task for ms milliseconds.
+func Delay(ms int) { extern.delay(ms->u32); }
+
+// Timer gives loops a fixed period that does not drift with loop body time.
+// Use a pointer: `timer := pros.NewTimer(); for (;;) { ...; timer.Wait(10); }`.
+struct Timer { last u32; }
+
+// NewTimer starts a Timer at the current time.
+func NewTimer() Timer { return Timer{extern.millis()}; }
+
+// Wait blocks until ms milliseconds after the previous Wait (or NewTimer).
+func (t *Timer) Wait(ms int) { extern.task_delay_until(&t.last, ms->u32); }

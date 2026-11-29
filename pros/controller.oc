@@ -1,0 +1,97 @@
+package pros;
+
+extern i32 controller_is_connected(i32 id);
+extern i32 controller_get_analog(i32 id, i32 channel);
+extern i32 controller_get_battery_capacity(i32 id);
+extern i32 controller_get_battery_level(i32 id);
+extern i32 controller_get_digital(i32 id, i32 button);
+extern i32 controller_get_digital_new_press(i32 id, i32 button);
+extern i32 controller_set_text(i32 id, u8 line, u8 col, buffer<i8> text);
+extern i32 controller_clear_line(i32 id, u8 line);
+extern i32 controller_clear(i32 id);
+extern i32 controller_rumble(i32 id, buffer<i8> pattern);
+
+// Analog is controller_analog_e_t: a joystick axis.
+enum Analog { LeftX, LeftY, RightX, RightY, }
+
+func (a Analog) raw() i32 {
+    match (a) {
+        Analog.LeftX => return 0;
+        Analog.LeftY => return 1;
+        Analog.RightX => return 2;
+        Analog.RightY => return 3;
+    }
+    return 0;
+}
+
+// Button is controller_digital_e_t.
+enum Button { L1, L2, R1, R2, Up, Down, Left, Right, X, B, Y, A, }
+
+func (b Button) raw() i32 {
+    match (b) {
+        Button.L1 => return 6;
+        Button.L2 => return 7;
+        Button.R1 => return 8;
+        Button.R2 => return 9;
+        Button.Up => return 10;
+        Button.Down => return 11;
+        Button.Left => return 12;
+        Button.Right => return 13;
+        Button.X => return 14;
+        Button.B => return 15;
+        Button.Y => return 16;
+        Button.A => return 17;
+    }
+    return 6;
+}
+
+// Controller is a V5 controller. Use Master() or Partner().
+struct Controller { id i32; }
+
+// Master returns the primary controller.
+func Master() Controller { return Controller{0}; }
+
+// Partner returns the second controller.
+func Partner() Controller { return Controller{1}; }
+
+func (c Controller) IsConnected() bool { return extern.controller_is_connected(c.id) == 1; }
+
+// Analog returns a joystick axis from -127 to 127.
+func (c Controller) Analog(axis Analog) int {
+    return extern.controller_get_analog(c.id, axis.raw())->int;
+}
+
+// Pressed reports whether a button is held.
+func (c Controller) Pressed(button Button) bool {
+    return extern.controller_get_digital(c.id, button.raw()) == 1;
+}
+
+// NewPress reports a press only once until the button is released. PROS
+// tracks this per task, so call it from the same task every time.
+func (c Controller) NewPress(button Button) bool {
+    return extern.controller_get_digital_new_press(c.id, button.raw()) == 1;
+}
+
+func (c Controller) BatteryCapacity() int {
+    return extern.controller_get_battery_capacity(c.id)->int;
+}
+
+func (c Controller) BatteryLevel() int { return extern.controller_get_battery_level(c.id)->int; }
+
+// SetText writes text at line 0-2, column 0-14. The controller accepts at most
+// one screen update every 50 ms; faster calls are dropped.
+func (c Controller) SetText(line, col int, text string) bool {
+    bytes := cstr(text);
+    return ok(extern.controller_set_text(c.id, line->u8, col->u8, bytes.data));
+}
+
+func (c Controller) ClearLine(line int) bool { return ok(extern.controller_clear_line(c.id, line->u8)); }
+
+func (c Controller) Clear() bool { return ok(extern.controller_clear(c.id)); }
+
+// Rumble plays a pattern of '.' (short), '-' (long), and ' ' (pause), up to
+// eight characters.
+func (c Controller) Rumble(pattern string) bool {
+    bytes := cstr(pattern);
+    return ok(extern.controller_rumble(c.id, bytes.data));
+}

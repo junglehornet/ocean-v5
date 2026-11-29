@@ -1,0 +1,58 @@
+package pros;
+
+extern f64 battery_get_capacity();
+extern i32 battery_get_current();
+extern f64 battery_get_temperature();
+extern i32 battery_get_voltage();
+
+extern u8 competition_get_status();
+extern u8 competition_is_disabled();
+extern u8 competition_is_connected();
+extern u8 competition_is_autonomous();
+
+extern bool lcd_initialize();
+extern bool lcd_is_initialized();
+extern bool lcd_shutdown();
+extern bool lcd_set_text(i16 line, buffer<i8> text);
+extern bool lcd_clear();
+extern bool lcd_clear_line(i16 line);
+
+// Battery reads the robot battery.
+struct Battery {}
+
+func (b Battery) Capacity() float { return extern.battery_get_capacity(); }
+
+// Current returns milliamps.
+func (b Battery) Current() int { return extern.battery_get_current()->int; }
+
+// Temperature returns degrees Celsius.
+func (b Battery) Temperature() float { return extern.battery_get_temperature(); }
+
+// Voltage returns millivolts.
+func (b Battery) Voltage() int { return extern.battery_get_voltage()->int; }
+
+// Competition reads the field-control state.
+struct Competition {}
+
+// Status returns the raw COMPETITION_* bit mask.
+func (c Competition) Status() int { return extern.competition_get_status()->int; }
+func (c Competition) IsDisabled() bool { return extern.competition_is_disabled() != 0; }
+func (c Competition) IsConnected() bool { return extern.competition_is_connected() != 0; }
+func (c Competition) IsAutonomous() bool { return extern.competition_is_autonomous() != 0; }
+
+// Lcd is the PROS legacy LCD emulator (llemu) on the brain screen. It needs
+// the liblvgl template in the PROS project.
+struct Lcd {}
+
+func (l Lcd) Initialize() bool { return extern.lcd_initialize(); }
+func (l Lcd) IsInitialized() bool { return extern.lcd_is_initialized(); }
+func (l Lcd) Shutdown() bool { return extern.lcd_shutdown(); }
+
+// SetText writes text on line 0-7.
+func (l Lcd) SetText(line int, text string) bool {
+    bytes := cstr(text);
+    return extern.lcd_set_text(line->i16, bytes.data);
+}
+
+func (l Lcd) Clear() bool { return extern.lcd_clear(); }
+func (l Lcd) ClearLine(line int) bool { return extern.lcd_clear_line(line->i16); }

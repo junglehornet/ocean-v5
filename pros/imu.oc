@@ -1,0 +1,77 @@
+package pros;
+
+extern i32 imu_reset(u8 port);
+extern i32 imu_reset_blocking(u8 port);
+extern i32 imu_set_data_rate(u8 port, u32 rate);
+extern f64 imu_get_rotation(u8 port);
+extern f64 imu_get_heading(u8 port);
+extern f64 imu_get_pitch(u8 port);
+extern f64 imu_get_roll(u8 port);
+extern f64 imu_get_yaw(u8 port);
+extern i32 imu_get_status(u8 port);
+extern i32 imu_tare(u8 port);
+extern i32 imu_tare_euler(u8 port);
+extern i32 imu_tare_heading(u8 port);
+extern i32 imu_tare_rotation(u8 port);
+extern i32 imu_tare_pitch(u8 port);
+extern i32 imu_tare_roll(u8 port);
+extern i32 imu_tare_yaw(u8 port);
+extern i32 imu_set_heading(u8 port, f64 target);
+extern i32 imu_set_rotation(u8 port, f64 target);
+extern i32 imu_set_pitch(u8 port, f64 target);
+extern i32 imu_set_roll(u8 port, f64 target);
+extern i32 imu_set_yaw(u8 port, f64 target);
+
+// Imu is a V5 inertial sensor.
+//
+// PROS functions that return structs by value (quaternion, Euler, gyro and
+// accelerometer readings) are not wrapped: Ocean extern calls cannot pass or
+// return C structs by value.
+struct Imu { port u8; }
+
+func NewImu(port int) Imu { return Imu{smartPort(port)}; }
+
+func (s Imu) Port() int { return s.port->int; }
+
+// Reset starts calibration (about 2 seconds) and returns immediately.
+func (s Imu) Reset() bool { return ok(extern.imu_reset(s.port)); }
+
+// ResetBlocking calibrates and waits until calibration finishes.
+func (s Imu) ResetBlocking() bool { return ok(extern.imu_reset_blocking(s.port)); }
+
+// IsCalibrating reports whether calibration is still running.
+func (s Imu) IsCalibrating() bool {
+    status := extern.imu_get_status(s.port);
+    if (status == 0xFF || status->int == ErrInt) return false;
+    return (status & 1) != 0;
+}
+
+// Status returns the raw imu_status_e_t bit mask.
+func (s Imu) Status() int { return extern.imu_get_status(s.port)->int; }
+
+// SetDataRate sets the sample period in milliseconds (minimum 5, multiples of 5).
+func (s Imu) SetDataRate(ms int) bool { return ok(extern.imu_set_data_rate(s.port, ms->u32)); }
+
+// Rotation is unbounded total rotation in degrees (clockwise positive).
+func (s Imu) Rotation() float { return extern.imu_get_rotation(s.port); }
+
+// Heading is rotation wrapped to [0, 360).
+func (s Imu) Heading() float { return extern.imu_get_heading(s.port); }
+
+func (s Imu) Pitch() float { return extern.imu_get_pitch(s.port); }
+func (s Imu) Roll() float { return extern.imu_get_roll(s.port); }
+func (s Imu) Yaw() float { return extern.imu_get_yaw(s.port); }
+
+func (s Imu) Tare() bool { return ok(extern.imu_tare(s.port)); }
+func (s Imu) TareEuler() bool { return ok(extern.imu_tare_euler(s.port)); }
+func (s Imu) TareHeading() bool { return ok(extern.imu_tare_heading(s.port)); }
+func (s Imu) TareRotation() bool { return ok(extern.imu_tare_rotation(s.port)); }
+func (s Imu) TarePitch() bool { return ok(extern.imu_tare_pitch(s.port)); }
+func (s Imu) TareRoll() bool { return ok(extern.imu_tare_roll(s.port)); }
+func (s Imu) TareYaw() bool { return ok(extern.imu_tare_yaw(s.port)); }
+
+func (s Imu) SetHeading(degrees float) bool { return ok(extern.imu_set_heading(s.port, degrees)); }
+func (s Imu) SetRotation(degrees float) bool { return ok(extern.imu_set_rotation(s.port, degrees)); }
+func (s Imu) SetPitch(degrees float) bool { return ok(extern.imu_set_pitch(s.port, degrees)); }
+func (s Imu) SetRoll(degrees float) bool { return ok(extern.imu_set_roll(s.port, degrees)); }
+func (s Imu) SetYaw(degrees float) bool { return ok(extern.imu_set_yaw(s.port, degrees)); }
