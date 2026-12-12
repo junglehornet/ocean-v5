@@ -1,0 +1,152 @@
+package pros;
+
+// TouchCallback is touch_event_cb_fn_t: a C callback for brain screen touch events.
+type TouchCallback = extern func() void;
+
+extern u32 screen_set_pen(u32 color);
+extern u32 screen_set_eraser(u32 color);
+extern u32 screen_get_pen();
+extern u32 screen_get_eraser();
+extern u32 screen_erase();
+extern u32 screen_scroll(i16 start_line, i16 lines);
+extern u32 screen_scroll_area(i16 x0, i16 y0, i16 x1, i16 y1, i16 lines);
+extern u32 screen_copy_area(i16 x0, i16 y0, i16 x1, i16 y1, buffer<u32> buf, i32 stride);
+extern u32 screen_draw_pixel(i16 x, i16 y);
+extern u32 screen_erase_pixel(i16 x, i16 y);
+extern u32 screen_draw_line(i16 x0, i16 y0, i16 x1, i16 y1);
+extern u32 screen_erase_line(i16 x0, i16 y0, i16 x1, i16 y1);
+extern u32 screen_draw_rect(i16 x0, i16 y0, i16 x1, i16 y1);
+extern u32 screen_erase_rect(i16 x0, i16 y0, i16 x1, i16 y1);
+extern u32 screen_fill_rect(i16 x0, i16 y0, i16 x1, i16 y1);
+extern u32 screen_draw_circle(i16 x, i16 y, i16 radius);
+extern u32 screen_erase_circle(i16 x, i16 y, i16 radius);
+extern u32 screen_fill_circle(i16 x, i16 y, i16 radius);
+extern u32 screen_print(i32 txt_fmt, i16 line, buffer<const i8> fmt, ...);
+extern u32 screen_print_at(i32 txt_fmt, i16 x, i16 y, buffer<const i8> fmt, ...);
+extern TouchStatus screen_touch_status();
+extern u32 screen_touch_callback(TouchCallback cb, i32 event_type);
+
+// Brain screen dimensions in pixels (usable area below the VEXos status bar).
+ScreenWidth: const int = 480;
+ScreenHeight: const int = 240;
+
+// TextFormat is text_format_e_t.
+enum TextFormat { Small, Medium, Large, MediumCenter, LargeCenter, }
+
+func (f TextFormat) raw() i32 {
+    match (f) {
+        TextFormat.Small => return 0;
+        TextFormat.Medium => return 1;
+        TextFormat.Large => return 2;
+        TextFormat.MediumCenter => return 3;
+        TextFormat.LargeCenter => return 4;
+    }
+    return 1;
+}
+
+// TouchEvent is last_touch_e_t: the state of the touchscreen.
+enum TouchEvent { Released, Pressed, Held, Error, }
+
+func (e TouchEvent) raw() i32 {
+    match (e) {
+        TouchEvent.Released => return 0;
+        TouchEvent.Pressed => return 1;
+        TouchEvent.Held => return 2;
+        TouchEvent.Error => return 3;
+    }
+    return 0;
+}
+
+func touchEventFrom(raw u8) TouchEvent {
+    if (raw == 0) return TouchEvent.Released;
+    if (raw == 1) return TouchEvent.Pressed;
+    if (raw == 2) return TouchEvent.Held;
+    return TouchEvent.Error;
+}
+
+// TouchStatus is screen_touch_status_s_t.
+// Note: Status is u8 matching arm-none-eabi's short enum layout for last_touch_e_t.
+struct TouchStatus {
+    Status u8;
+    X i16;
+    Y i16;
+    PressCount i32;
+    ReleaseCount i32;
+}
+
+func (s TouchStatus) Event() TouchEvent { return touchEventFrom(s.Status); }
+
+// Screen wraps PROS's direct V5 brain screen drawing and touch API (pros/screen.h).
+// For widget-based GUIs, use package lvgl instead.
+struct Screen {}
+
+func (s Screen) SetPen(color u32) bool { return ok(extern.screen_set_pen(color)->i32); }
+func (s Screen) SetEraser(color u32) bool { return ok(extern.screen_set_eraser(color)->i32); }
+func (s Screen) Pen() u32 { return extern.screen_get_pen(); }
+func (s Screen) Eraser() u32 { return extern.screen_get_eraser(); }
+
+// Erase fills the screen with the current eraser color.
+func (s Screen) Erase() bool { return ok(extern.screen_erase()->i32); }
+
+func (s Screen) Scroll(startLine, lines int) bool {
+    return ok(extern.screen_scroll(startLine->i16, lines->i16)->i32);
+}
+
+func (s Screen) ScrollArea(x0, y0, x1, y1, lines int) bool {
+    return ok(extern.screen_scroll_area(x0->i16, y0->i16, x1->i16, y1->i16, lines->i16)->i32);
+}
+
+func (s Screen) CopyArea(x0, y0, x1, y1 int, pixels []u32, stride int) bool {
+    if (len(pixels) == 0) return false;
+    return ok(extern.screen_copy_area(x0->i16, y0->i16, x1->i16, y1->i16, pixels.data, stride->i32)->i32);
+}
+
+func (s Screen) DrawPixel(x, y int) bool { return ok(extern.screen_draw_pixel(x->i16, y->i16)->i32); }
+func (s Screen) ErasePixel(x, y int) bool { return ok(extern.screen_erase_pixel(x->i16, y->i16)->i32); }
+
+func (s Screen) DrawLine(x0, y0, x1, y1 int) bool {
+    return ok(extern.screen_draw_line(x0->i16, y0->i16, x1->i16, y1->i16)->i32);
+}
+func (s Screen) EraseLine(x0, y0, x1, y1 int) bool {
+    return ok(extern.screen_erase_line(x0->i16, y0->i16, x1->i16, y1->i16)->i32);
+}
+
+func (s Screen) DrawRect(x0, y0, x1, y1 int) bool {
+    return ok(extern.screen_draw_rect(x0->i16, y0->i16, x1->i16, y1->i16)->i32);
+}
+func (s Screen) EraseRect(x0, y0, x1, y1 int) bool {
+    return ok(extern.screen_erase_rect(x0->i16, y0->i16, x1->i16, y1->i16)->i32);
+}
+func (s Screen) FillRect(x0, y0, x1, y1 int) bool {
+    return ok(extern.screen_fill_rect(x0->i16, y0->i16, x1->i16, y1->i16)->i32);
+}
+
+func (s Screen) DrawCircle(x, y, radius int) bool {
+    return ok(extern.screen_draw_circle(x->i16, y->i16, radius->i16)->i32);
+}
+func (s Screen) EraseCircle(x, y, radius int) bool {
+    return ok(extern.screen_erase_circle(x->i16, y->i16, radius->i16)->i32);
+}
+func (s Screen) FillCircle(x, y, radius int) bool {
+    return ok(extern.screen_fill_circle(x->i16, y->i16, radius->i16)->i32);
+}
+
+// Print writes text on line (0-based) using format (Medium, Large, MediumCenter, LargeCenter).
+func (s Screen) Print(format TextFormat, line int, text string) bool {
+    bytes := cstr(text);
+    return ok(extern.screen_print(format.raw(), line->i16, "%s\0".data, bytes.data)->i32);
+}
+
+// PrintAt writes text at pixel coordinates (x, y) using format (Small, Medium, Large).
+func (s Screen) PrintAt(format TextFormat, x, y int, text string) bool {
+    bytes := cstr(text);
+    return ok(extern.screen_print_at(format.raw(), x->i16, y->i16, "%s\0".data, bytes.data)->i32);
+}
+
+// Touch returns the current touchscreen status.
+func (s Screen) Touch() TouchStatus { return extern.screen_touch_status(); }
+
+// RegisterTouchCallback registers a C callback for the given touch event type.
+func (s Screen) RegisterTouchCallback(cb TouchCallback, event TouchEvent) bool {
+    return ok(extern.screen_touch_callback(cb, event.raw())->i32);
+}
