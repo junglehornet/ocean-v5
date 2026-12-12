@@ -1,0 +1,201 @@
+package pros;
+
+extern i32 vision_clear_led(u8 port);
+extern VisionSignature vision_signature_from_utility(i32 id, i32 u_min, i32 u_max, i32 u_mean,
+    i32 v_min, i32 v_max, i32 v_mean, f32 range_val, i32 kind);
+extern u16 vision_create_color_code(u8 port, u32 sig1, u32 sig2, u32 sig3, u32 sig4, u32 sig5);
+extern VisionObject vision_get_by_size(u8 port, u32 size_id);
+extern VisionObject vision_get_by_sig(u8 port, u32 size_id, u32 sig_id);
+extern VisionObject vision_get_by_code(u8 port, u32 size_id, u16 color_code);
+extern i32 vision_get_exposure(u8 port);
+extern i32 vision_get_object_count(u8 port);
+extern i32 vision_get_white_balance(u8 port);
+extern i32 vision_print_signature(VisionSignature sig);
+extern i32 vision_read_by_size(u8 port, u32 size_id, u32 object_count, buffer<VisionObject> object_arr);
+extern i32 vision_read_by_sig(u8 port, u32 size_id, u32 sig_id, u32 object_count, buffer<VisionObject> object_arr);
+extern i32 vision_read_by_code(u8 port, u32 size_id, u16 color_code, u32 object_count, buffer<VisionObject> object_arr);
+extern VisionSignature vision_get_signature(u8 port, u8 signature_id);
+extern i32 vision_set_signature(u8 port, u8 signature_id, *VisionSignature signature_ptr);
+extern i32 vision_set_auto_white_balance(u8 port, u8 enable);
+extern i32 vision_set_exposure(u8 port, u8 exposure);
+extern i32 vision_set_led(u8 port, i32 rgb);
+extern i32 vision_set_white_balance(u8 port, i32 rgb);
+extern i32 vision_set_zero_point(u8 port, i32 zero_point);
+extern i32 vision_set_wifi_mode(u8 port, u8 enable);
+
+VisionFovWidth: const int = 316;
+VisionFovHeight: const int = 212;
+VisionObjectErrSig: const u16 = 255;
+
+// VisionObjectType is vision_object_type_e_t.
+enum VisionObjectType { Normal, ColorCode, Line, }
+
+func visionObjectTypeFrom(raw u8) VisionObjectType {
+    if (raw == 1) return VisionObjectType.ColorCode;
+    if (raw == 2) return VisionObjectType.Line;
+    return VisionObjectType.Normal;
+}
+
+// VisionZero is vision_zero_e_t: origin for returned object coordinates.
+enum VisionZero { TopLeft, Center, }
+
+func (z VisionZero) raw() i32 {
+    match (z) {
+        VisionZero.TopLeft => return 0;
+        VisionZero.Center => return 1;
+    }
+    return 0;
+}
+
+// VisionColorCode is vision_color_code_t: a combination of 2-5 signature IDs.
+type VisionColorCode = u16;
+
+// VisionSignature is vision_signature_s_t.
+pack struct VisionSignature {
+    Id u8;
+    _ buffer<u8, 3>;
+    Range f32;
+    UMin i32;
+    UMax i32;
+    UMean i32;
+    VMin i32;
+    VMax i32;
+    VMean i32;
+    Rgb u32;
+    Type u32;
+}
+
+// VisionObject is vision_object_s_t.
+// Note: Type is u8 matching arm-none-eabi's short enum layout for vision_object_type_e_t.
+pack struct VisionObject {
+    Signature u16;
+    Type u8;
+    LeftCoord i16;
+    TopCoord i16;
+    Width i16;
+    Height i16;
+    Angle u16;
+    XMiddleCoord i16;
+    YMiddleCoord i16;
+}
+
+func (o VisionObject) ObjectType() VisionObjectType { return visionObjectTypeFrom(o.Type); }
+func (o VisionObject) IsError() bool { return o.Signature == VisionObjectErrSig; }
+
+// VisionSignatureFromUtility creates a VisionSignature from Vision Utility values.
+func VisionSignatureFromUtility(id, uMin, uMax, uMean, vMin, vMax, vMean int, rangeVal float, kind int) VisionSignature {
+    return extern.vision_signature_from_utility(
+        id->i32, uMin->i32, uMax->i32, uMean->i32,
+        vMin->i32, vMax->i32, vMean->i32, rangeVal->f32, kind->i32);
+}
+
+// PrintVisionSignature prints a signature as a C initializer list to stdout.
+func PrintVisionSignature(sig VisionSignature) bool {
+    return ok(extern.vision_print_signature(sig));
+}
+
+// Vision is a V5 Vision Sensor.
+struct Vision { port u8; }
+
+func NewVision(port int) Vision { return Vision{smartPort(port)}; }
+
+func (v Vision) Port() int { return v.port->int; }
+
+func (v Vision) ClearLed() bool { return ok(extern.vision_clear_led(v.port)); }
+
+// CreateColorCode combines 2-5 signature IDs (pass 0 for unused slots).
+func (v Vision) CreateColorCode(sig1, sig2, sig3, sig4, sig5 int) VisionColorCode {
+    return extern.vision_create_color_code(v.port, sig1->u32, sig2->u32, sig3->u32, sig4->u32, sig5->u32);
+}
+
+// GetBySize returns the sizeId-th largest detected object (0 = largest).
+func (v Vision) GetBySize(sizeId int) VisionObject {
+    return extern.vision_get_by_size(v.port, sizeId->u32);
+}
+
+// GetBySig returns the sizeId-th largest object matching sigId (1-7).
+func (v Vision) GetBySig(sizeId, sigId int) VisionObject {
+    return extern.vision_get_by_sig(v.port, sizeId->u32, sigId->u32);
+}
+
+// GetByCode returns the sizeId-th largest object matching a color code.
+func (v Vision) GetByCode(sizeId int, code VisionColorCode) VisionObject {
+    return extern.vision_get_by_code(v.port, sizeId->u32, code);
+}
+
+// ObjectCount returns the number of objects currently detected.
+func (v Vision) ObjectCount() int { return extern.vision_get_object_count(v.port)->int; }
+
+// ReadBySize reads up to count objects starting at sizeId.
+func (v Vision) ReadBySize(sizeId, count int) []VisionObject {
+    if (count <= 0) return {};
+    arr := [count]VisionObject;
+    n := extern.vision_read_by_size(v.port, sizeId->u32, count->u32, arr.data)->int;
+    if (n <= 0 || IsErr(n)) return {};
+    if (n > count) n = count;
+    out: []VisionObject;
+    for (i := 0; i < n; i++) { out.append(arr[i]); }
+    return out;
+}
+
+// ReadBySig reads up to count objects matching sigId starting at sizeId.
+func (v Vision) ReadBySig(sizeId, sigId, count int) []VisionObject {
+    if (count <= 0) return {};
+    arr := [count]VisionObject;
+    n := extern.vision_read_by_sig(v.port, sizeId->u32, sigId->u32, count->u32, arr.data)->int;
+    if (n <= 0 || IsErr(n)) return {};
+    if (n > count) n = count;
+    out: []VisionObject;
+    for (i := 0; i < n; i++) { out.append(arr[i]); }
+    return out;
+}
+
+// ReadByCode reads up to count objects matching code starting at sizeId.
+func (v Vision) ReadByCode(sizeId int, code VisionColorCode, count int) []VisionObject {
+    if (count <= 0) return {};
+    arr := [count]VisionObject;
+    n := extern.vision_read_by_code(v.port, sizeId->u32, code, count->u32, arr.data)->int;
+    if (n <= 0 || IsErr(n)) return {};
+    if (n > count) n = count;
+    out: []VisionObject;
+    for (i := 0; i < n; i++) { out.append(arr[i]); }
+    return out;
+}
+
+func (v Vision) Signature(signatureId int) VisionSignature {
+    return extern.vision_get_signature(v.port, signatureId->u8);
+}
+
+func (v Vision) SetSignature(signatureId int, sig VisionSignature) bool {
+    copy := sig;
+    return ok(extern.vision_set_signature(v.port, signatureId->u8, &copy));
+}
+
+func (v Vision) Exposure() int { return extern.vision_get_exposure(v.port)->int; }
+
+// SetExposure sets the exposure parameter (0-150).
+func (v Vision) SetExposure(percent int) bool {
+    return ok(extern.vision_set_exposure(v.port, percent->u8));
+}
+
+func (v Vision) WhiteBalance() int { return extern.vision_get_white_balance(v.port)->int; }
+
+func (v Vision) SetWhiteBalance(rgb u32) bool {
+    return ok(extern.vision_set_white_balance(v.port, rgb->i32));
+}
+
+func (v Vision) SetAutoWhiteBalance(enabled bool) bool {
+    val: u8 = enabled ? 1 : 0;
+    return ok(extern.vision_set_auto_white_balance(v.port, val));
+}
+
+func (v Vision) SetLed(rgb u32) bool { return ok(extern.vision_set_led(v.port, rgb->i32)); }
+
+func (v Vision) SetZeroPoint(zero VisionZero) bool {
+    return ok(extern.vision_set_zero_point(v.port, zero.raw()));
+}
+
+func (v Vision) SetWifiMode(enabled bool) bool {
+    val: u8 = enabled ? 1 : 0;
+    return ok(extern.vision_set_wifi_mode(v.port, val));
+}
