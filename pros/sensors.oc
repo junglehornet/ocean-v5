@@ -22,6 +22,10 @@ extern f64 optical_get_brightness(u8 port);
 extern i32 optical_get_proximity(u8 port);
 extern i32 optical_set_led_pwm(u8 port, u8 value);
 extern i32 optical_get_led_pwm(u8 port);
+extern OpticalRgb optical_get_rgb(u8 port);
+extern OpticalRaw optical_get_raw(u8 port);
+extern i32 optical_get_gesture(u8 port);
+extern OpticalGesture optical_get_gesture_raw(u8 port);
 extern i32 optical_enable_gesture(u8 port);
 extern i32 optical_disable_gesture(u8 port);
 extern i32 optical_set_integration_time(u8 port, f64 time);
@@ -94,9 +98,32 @@ func (s Distance) ObjectSize() int { return extern.distance_get_object_size(s.po
 // ObjectVelocity is metres per second toward or away from the sensor.
 func (s Distance) ObjectVelocity() float { return extern.distance_get_object_velocity(s.port); }
 
+// OpticalDirection is optical_direction_e_t: the direction of a detected gesture.
+enum OpticalDirection { NoGesture, Up, Down, Right, Left, Error, }
+
+func opticalDirectionFrom(value i32) OpticalDirection {
+    if (value == 0) return OpticalDirection.NoGesture;
+    if (value == 1) return OpticalDirection.Up;
+    if (value == 2) return OpticalDirection.Down;
+    if (value == 3) return OpticalDirection.Right;
+    if (value == 4) return OpticalDirection.Left;
+    return OpticalDirection.Error;
+}
+
+// OpticalRgb is optical_rgb_s_t: processed RGB and brightness values.
+struct OpticalRgb { Red, Green, Blue, Brightness f64; }
+
+// OpticalRaw is optical_raw_s_t: raw unprocessed RGBC channel values.
+struct OpticalRaw { Clear, Red, Green, Blue u32; }
+
+// OpticalGesture is optical_gesture_s_t: raw gesture detection data.
+struct OpticalGesture {
+    Up, Down, Left, Right, Type, Pad u8;
+    Count u16;
+    Time u32;
+}
+
 // Optical is a V5 optical (colour) sensor.
-//
-// RGB, raw and gesture readings return C structs by value and are not wrapped.
 struct Optical { port u8; }
 
 func NewOptical(port int) Optical { return Optical{smartPort(port)}; }
@@ -121,6 +148,20 @@ func (s Optical) SetLed(percent int) bool {
 }
 
 func (s Optical) Led() int { return extern.optical_get_led_pwm(s.port)->int; }
+
+// Rgb returns the processed RGB and brightness values.
+func (s Optical) Rgb() OpticalRgb { return extern.optical_get_rgb(s.port); }
+
+// Raw returns the raw unprocessed RGBC channel values.
+func (s Optical) Raw() OpticalRaw { return extern.optical_get_raw(s.port); }
+
+// Gesture returns the most recent detected gesture direction.
+func (s Optical) Gesture() OpticalDirection {
+    return opticalDirectionFrom(extern.optical_get_gesture(s.port));
+}
+
+// GestureRaw returns the most recent raw gesture data.
+func (s Optical) GestureRaw() OpticalGesture { return extern.optical_get_gesture_raw(s.port); }
 
 func (s Optical) EnableGesture() bool { return ok(extern.optical_enable_gesture(s.port)); }
 func (s Optical) DisableGesture() bool { return ok(extern.optical_disable_gesture(s.port)); }

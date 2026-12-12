@@ -5,10 +5,15 @@ extern i32 imu_reset_blocking(u8 port);
 extern i32 imu_set_data_rate(u8 port, u32 rate);
 extern f64 imu_get_rotation(u8 port);
 extern f64 imu_get_heading(u8 port);
+extern ImuQuaternion imu_get_quaternion(u8 port);
+extern ImuEuler imu_get_euler(u8 port);
+extern ImuGyro imu_get_gyro_rate(u8 port);
+extern ImuAccel imu_get_accel(u8 port);
 extern f64 imu_get_pitch(u8 port);
 extern f64 imu_get_roll(u8 port);
 extern f64 imu_get_yaw(u8 port);
 extern i32 imu_get_status(u8 port);
+extern i32 imu_get_physical_orientation(u8 port);
 extern i32 imu_tare(u8 port);
 extern i32 imu_tare_euler(u8 port);
 extern i32 imu_tare_heading(u8 port);
@@ -16,17 +21,43 @@ extern i32 imu_tare_rotation(u8 port);
 extern i32 imu_tare_pitch(u8 port);
 extern i32 imu_tare_roll(u8 port);
 extern i32 imu_tare_yaw(u8 port);
+extern i32 imu_set_euler(u8 port, ImuEuler target);
 extern i32 imu_set_heading(u8 port, f64 target);
 extern i32 imu_set_rotation(u8 port, f64 target);
 extern i32 imu_set_pitch(u8 port, f64 target);
 extern i32 imu_set_roll(u8 port, f64 target);
 extern i32 imu_set_yaw(u8 port, f64 target);
 
+// ImuQuaternion is quaternion_s_t: orientation as a unit quaternion.
+// On failure, all fields are ErrFloat.
+pack struct ImuQuaternion { X, Y, Z, W f64; }
+
+// ImuEuler is euler_s_t: orientation as pitch, roll, and yaw in degrees.
+// On failure, all fields are ErrFloat.
+pack struct ImuEuler { Pitch, Roll, Yaw f64; }
+
+// ImuGyro is imu_gyro_s_t: angular velocity in degrees per second.
+// On failure, all fields are ErrFloat.
+struct ImuGyro { X, Y, Z f64; }
+
+// ImuAccel is imu_accel_s_t: acceleration in g.
+// On failure, all fields are ErrFloat.
+struct ImuAccel { X, Y, Z f64; }
+
+// ImuOrientation is imu_orientation_e_t: the physical mounting orientation.
+enum ImuOrientation { ZUp, ZDown, XUp, XDown, YUp, YDown, Error, }
+
+func imuOrientationFrom(value i32) ImuOrientation {
+    if (value == 0) return ImuOrientation.ZUp;
+    if (value == 1) return ImuOrientation.ZDown;
+    if (value == 2) return ImuOrientation.XUp;
+    if (value == 3) return ImuOrientation.XDown;
+    if (value == 4) return ImuOrientation.YUp;
+    if (value == 5) return ImuOrientation.YDown;
+    return ImuOrientation.Error;
+}
+
 // Imu is a V5 inertial sensor.
-//
-// PROS functions that return structs by value (quaternion, Euler, gyro and
-// accelerometer readings) are not wrapped: Ocean extern calls cannot pass or
-// return C structs by value.
 struct Imu { port u8; }
 
 func NewImu(port int) Imu { return Imu{smartPort(port)}; }
@@ -58,6 +89,23 @@ func (s Imu) Rotation() float { return extern.imu_get_rotation(s.port); }
 // Heading is rotation wrapped to [0, 360).
 func (s Imu) Heading() float { return extern.imu_get_heading(s.port); }
 
+// Quaternion returns the sensor's orientation as a quaternion.
+func (s Imu) Quaternion() ImuQuaternion { return extern.imu_get_quaternion(s.port); }
+
+// Euler returns the sensor's pitch, roll, and yaw angles in degrees.
+func (s Imu) Euler() ImuEuler { return extern.imu_get_euler(s.port); }
+
+// GyroRate returns the raw gyroscope angular velocity in degrees per second.
+func (s Imu) GyroRate() ImuGyro { return extern.imu_get_gyro_rate(s.port); }
+
+// Accel returns the raw accelerometer reading in g.
+func (s Imu) Accel() ImuAccel { return extern.imu_get_accel(s.port); }
+
+// PhysicalOrientation returns the physical mounting orientation of the sensor.
+func (s Imu) PhysicalOrientation() ImuOrientation {
+    return imuOrientationFrom(extern.imu_get_physical_orientation(s.port));
+}
+
 func (s Imu) Pitch() float { return extern.imu_get_pitch(s.port); }
 func (s Imu) Roll() float { return extern.imu_get_roll(s.port); }
 func (s Imu) Yaw() float { return extern.imu_get_yaw(s.port); }
@@ -69,6 +117,8 @@ func (s Imu) TareRotation() bool { return ok(extern.imu_tare_rotation(s.port)); 
 func (s Imu) TarePitch() bool { return ok(extern.imu_tare_pitch(s.port)); }
 func (s Imu) TareRoll() bool { return ok(extern.imu_tare_roll(s.port)); }
 func (s Imu) TareYaw() bool { return ok(extern.imu_tare_yaw(s.port)); }
+
+func (s Imu) SetEuler(target ImuEuler) bool { return ok(extern.imu_set_euler(s.port, target)); }
 
 func (s Imu) SetHeading(degrees float) bool { return ok(extern.imu_set_heading(s.port, degrees)); }
 func (s Imu) SetRotation(degrees float) bool { return ok(extern.imu_set_rotation(s.port, degrees)); }
