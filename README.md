@@ -5,13 +5,19 @@ device is an Ocean struct with methods. The methods call PROS's C API through
 `extern` declarations.
 
 ```ocean
-import "ocean-v5/pros";
+import "github.com/junglehornet/ocean-v5/lvgl";
+import "github.com/junglehornet/ocean-v5/pros";
 
 left := pros.NewMotorGroup(-1, -2, -3);      // negative port = reversed
 left.SetGearing(pros.Gearset.Blue);
 master := pros.Master();
 left.Move(master.Analog(pros.Analog.LeftY));
 if (master.NewPress(pros.Button.A)) clamp.Toggle();
+
+scr := lvgl.ScreenActive();
+btn, _ := lvgl.NewLabeledButton(scr, "Select Auton");
+btn.Center();
+btn.AddEventCb(&extern.onAutonClick, lvgl.EventClicked, zero(*void));
 ```
 
 ## Layout
@@ -21,12 +27,21 @@ if (master.NewPress(pros.Button.A)) clamp.Toggle();
 | `pros/motor.oc` | `Motor`, `BrakeMode`, `Gearset`, `EncoderUnits` (`motors.h`) |
 | `pros/motor_group.oc` | `MotorGroup`, written in Ocean (PROS has no C motor-group API) |
 | `pros/controller.oc` | `Controller`, `Analog`, `Button` (`misc.h`) |
-| `pros/imu.oc` | `Imu` (`imu.h`) |
-| `pros/sensors.oc` | `Rotation`, `Distance`, `Optical` |
-| `pros/adi.oc` | `AdiDigitalOut`/`Pneumatic`, `AdiDigitalIn`, `AdiAnalogIn`, `AdiMotor`, `AdiEncoder`, `AdiUltrasonic` (`adi.h`) |
-| `pros/brain.oc` | `Battery`, `Competition`, `Lcd` (llemu) |
-| `pros/rtos.oc` | `Delay`, `Millis`, `Micros`, `Timer` (wraps `task_delay_until`) |
-| `example/robot.oc` | A sample robot that exports `initialize`/`autonomous`/`opcontrol` with `extern func` |
+| `pros/imu.oc` | `Imu`, `ImuQuaternion`, `ImuEuler`, `ImuGyro`, `ImuAccel`, `ImuOrientation` (`imu.h`) |
+| `pros/sensors.oc` | `Rotation`, `Distance`, `Optical`, `OpticalRgb`, `OpticalRaw`, `OpticalGesture` |
+| `pros/gps.oc` | `Gps`, `GpsPosition`, `GpsStatus`, `GpsOrientation`, `GpsGyro`, `GpsAccel` (`gps.h`) |
+| `pros/vision.oc` | `Vision`, `VisionObject`, `VisionSignature`, `VisionColorCode` (`vision.h`) |
+| `pros/ai_vision.oc` | `AiVision`, `AiVisionObject`, `AiVisionColor`, `AiVisionCode` (`ai_vision.h`) |
+| `pros/link.oc` | `Link`, `LinkType` (`link.h`) |
+| `pros/serial.oc` | `Serial` (`serial.h`) |
+| `pros/adi.oc` | `AdiPort`, `AdiDigitalOut`/`Pneumatic`, `AdiDigitalIn`, `AdiAnalogIn`, `AdiMotor`, `AdiEncoder`, `AdiUltrasonic`, `AdiGyro`, `AdiPotentiometer`, `AdiLed` + 3-Wire Expander `NewExt*` (`adi.h`, `ext_adi.h`) |
+| `pros/brain.oc` | `Battery`, `Competition`, `UsdInstalled`, `UsdListFiles`, `Lcd` with button callbacks (`misc.h`, `llemu.h`) |
+| `pros/screen.oc` | `Screen`, `TouchStatus`, `TouchEvent`, `TextFormat`, `TouchCallback` (`screen.h`) |
+| `pros/device.oc` | `DeviceType`, `PluggedType` (`device.h`) |
+| `pros/colors.oc` | `Rgb`, `ColorR`/`G`/`B`, and PROS `Color*` constants (`colors.h`) |
+| `pros/rtos.oc` | `Delay`, `Millis`, `Micros`, `Timer`, `Task`, `Mutex`, `RecursiveMutex`, notifications (`rtos.h`) |
+| `lvgl/` | `Obj`, `Color`, `Event`, `Timer`, `Font`, layouts, styles, and widgets for PROS `liblvgl` (LVGL 9.2) |
+| `example/robot.oc` | A sample robot exporting PROS entry points with an LVGL autonomous selector GUI |
 
 ## Conventions
 
@@ -38,12 +53,11 @@ if (master.NewPress(pros.Button.A)) clamp.Toggle();
 - Use pointer receivers for types that hold state: `MotorGroup`, `AdiDigitalOut`,
   `Timer`. Ocean copies struct values, so `g := group; g.Add(m)` does not change `group`.
 
-## Not wrapped
+## Requirements
 
-PROS functions that pass or return C structs by value, because Ocean `extern` calls
-don't support that yet: IMU quaternion, Euler, gyro and accelerometer structs; optical
-RGB, raw and gesture readings; vision objects; GPS status. Vision, GPS, serial, the
-radio, and tasks/mutexes are also not wrapped yet.
+Requires **Ocean v0.5.0** or newer, which adds passing and returning C-compatible
+structs and unions by value, `pack` structs, `const` pointers, and C function
+pointers (`extern func` addresses via `&extern.name`) for callbacks.
 
 ## Using it in a PROS project
 
@@ -130,7 +144,7 @@ default goal. Recipe lines must start with a tab:
 
 ```make
 # ---- Ocean ----------------------------------------------------------------
-OCEAN_SOURCES := $(shell find $(OCEAN_DIR) $(OCEAN_V5)/pros -name '*.oc' ! -name '*_test.oc')
+OCEAN_SOURCES := $(shell find $(OCEAN_DIR) $(OCEAN_V5)/pros $(OCEAN_V5)/lvgl -name '*.oc' ! -name '*_test.oc')
 
 # 1. Ocean -> LLVM IR. Emit for wasm32, then remove its target lines.
 $(BINDIR)/ocean.ll: $(OCEAN_SOURCES) $(OCEAN_DIR)/ocean.mod
@@ -225,10 +239,9 @@ These limits follow from how the object is built:
 - **Same rules as WebAssembly.** Because the IR is emitted for wasm, `recover()`
   traps instead of recovering. The `threads` and `sync` packages can't be imported.
   `io.Print*` has no output path: its native assembly is skipped. Use the
-  controller or `pros.Lcd` for output.
-- **No C variadic calls** (for example `printf` through `extern`). They need
-  libffi, which isn't available for the brain.
-- **Struct-by-value PROS calls** aren't supported (see "Not wrapped" above).
+  controller, `pros.Lcd`, `pros.Screen`, or `lvgl` for output.
+- **No runtime-expanded C variadic calls** (such as `...any` spread into an
+  extern). Fixed-argument variadic calls work without libffi.
 
 ## API reference
 
@@ -667,3 +680,29 @@ battery: pros.Battery;
 lcd.SetText(0, "Battery OK");
 if (battery.Capacity() < 30) lcd.SetText(0, "Battery LOW");
 ```
+
+
+### Additional PROS 4 APIs
+
+- **IMU struct readings (`imu.oc`)**: `Quaternion() ImuQuaternion`, `Euler() ImuEuler`, `GyroRate() ImuGyro`, `Accel() ImuAccel`, `SetEuler(ImuEuler) bool`, `PhysicalOrientation() ImuOrientation`.
+- **Optical struct readings (`sensors.oc`)**: `Rgb() OpticalRgb`, `Raw() OpticalRaw`, `Gesture() OpticalDirection`, `GestureRaw() OpticalGesture`.
+- **Device inspection (`device.oc`)**: `PluggedType(port int) DeviceType`.
+- **Colors (`colors.oc`)**: `Rgb(r, g, b int) u32`, `ColorR`/`ColorG`/`ColorB`, and `Color*` constants (e.g. `ColorRed`, `ColorDodgerBlue`).
+- **SD card & full LCD (`brain.oc`)**: `UsdInstalled() bool`, `UsdListFiles(path string, maxBytes int) string`; `Lcd.SetTextAlign(LcdTextAlign)`, `Lcd.ReadButtons()`, `Lcd.LeftPressed()`/`CenterPressed()`/`RightPressed()`, `Lcd.RegisterLeftCallback(LcdCallback)`/`Center`/`Right`.
+- **GPS (`gps.oc`)**: `NewGps`, `NewGpsWith`, `InitializeFull`, `SetOffset`, `Offset() GpsPosition`, `SetPosition`, `SetDataRate`, `Error`, `Status() GpsStatus`, `Position() GpsPosition`, `PositionX`/`Y`, `Orientation() GpsOrientation`, `Pitch`/`Roll`/`Yaw`, `Heading`, `HeadingRaw`, `GyroRate() GpsGyro`, `Accel() GpsAccel`.
+- **Vision (`vision.oc`)**: `NewVision`, `VisionSignatureFromUtility`, `CreateColorCode`, `GetBySize`/`GetBySig`/`GetByCode` returning `VisionObject`, `ReadBySize`/`ReadBySig`/`ReadByCode`, `ObjectCount`, `Signature`/`SetSignature`, `Exposure`/`SetExposure`, `WhiteBalance`/`SetWhiteBalance`, `SetAutoWhiteBalance`, `SetLed`/`ClearLed`, `SetZeroPoint`, `SetWifiMode`.
+- **AI Vision (`ai_vision.oc`)**: `NewAiVision`, `Reset`, `EnableDetectionTypes`/`DisableDetectionTypes`/`SetEnabledDetectionTypes`, `SetTagFamily`/`SetTagFamilyOverride`, `SetColor`/`Color`, `SetCode`/`Code`, `ObjectCount`, `Object`/`Objects` returning `AiVisionObject` (tagged union of `Color`, `Tag`, `Element`), `ClassNameCount`/`ClassName`, `StartAwb`, `SetUsbBoundingBoxOverlay`, `Temperature`.
+- **VEXlink (`link.oc`)**: `NewLink`, `NewLinkOverride`, `Connected`, `RawReceivableSize`, `RawTransmittableSize`, `TransmitRaw`/`ReceiveRaw`, `Transmit`/`Receive`, `ClearReceiveBuf`.
+- **Generic Serial (`serial.oc`)**: `NewSerial`, `NewSerialRaw`, `Enable`, `SetBaudrate`, `Flush`, `ReadAvail`, `WriteFree`, `PeekByte`, `ReadByte`, `Read`, `WriteByte`, `Write`, `WriteString`.
+- **ADI & 3-Wire Expander (`adi.oc`)**: `AdiPort`, `AdiGyro`, `AdiPotentiometer` (`AdiPotentiometerType.Edr`/`V2`), `AdiLed` (WS2812B strips), and `NewExt*` constructors for all ADI devices on a 3-Wire Expander smart port (`1`–`21`).
+- **RTOS Tasks & Mutexes (`rtos.oc`)**: `CreateTask`/`CreateTaskWith` (taking `TaskFn = extern func(*void) void`), `CurrentTask`, `TaskByName`, `TaskCount`, `TaskNotifyTake`, `Task` methods (`Delete`, `Priority`, `SetPriority`, `State`, `Suspend`, `Resume`, `Name`, `Notify`, `NotifyExt`, `NotifyClear`, `Join`), `Mutex`, and `RecursiveMutex`.
+- **Brain Screen direct graphics & touch (`screen.oc`)**: `Screen` (`SetPen`, `SetEraser`, `Pen`, `Eraser`, `Erase`, `Scroll`, `ScrollArea`, `CopyArea`, `DrawPixel`/`ErasePixel`, `DrawLine`/`EraseLine`, `DrawRect`/`EraseRect`/`FillRect`, `DrawCircle`/`EraseCircle`/`FillCircle`, `Print`, `PrintAt`, `Touch() TouchStatus`, `RegisterTouchCallback(TouchCallback, TouchEvent)`).
+
+## LVGL GUI library (`lvgl/`)
+
+Import `github.com/junglehornet/ocean-v5/lvgl` to build touchscreen GUIs with PROS 4's bundled `liblvgl` (LVGL 9.2).
+
+- **Objects & screens (`lvgl/lvgl.oc`, `lvgl/obj.oc`)**: `ScreenActive`, `NewScreen`, `ScreenLoad`, `ScreenLoadAnim`, `LayerTop`/`Sys`/`Bottom`, `NewObj`, `Obj` positioning/sizing (`SetPos`, `SetSize`, `Align`, `AlignTo`, `Center`, `Pct`, `SizeContent`), flags/states (`AddFlag`, `RemoveFlag`, `SetHidden`, `SetChecked`, `SetDisabled`), flex layout (`SetFlexFlow`, `SetFlexAlign`, `SetFlexGrow`), theme fonts/colors, and `CreateTimer`.
+- **Colors & styles (`lvgl/style.oc`)**: `Color` (`lv_color_t` passed by value), `ColorHex`, `ColorRgb`, named color helpers, `Part*`/`State*` selectors, and local style setters (`SetBgColor`, `SetBgOpa`, `SetBorderColor`, `SetBorderWidth`, `SetRadius`, `SetPadAll`/`Hor`/`Ver`/`Row`/`Column`, `SetTextColor`, `SetTextFont`, `SetTextAlign`, `SetShadow*`, `SetLine*`, `SetArc*`, etc.).
+- **Events (`lvgl/event.oc`)**: `AddEventCb(&extern.handler, lvgl.EventClicked, userData)`, `EventFromPtr`, `Event.Code`, `Event.Target`, `Event.CurrentTarget`, `Event.UserData`, `SendEvent`.
+- **Widgets (`lvgl/widgets.oc`)**: `NewLabel`, `NewButton`, `NewLabeledButton`, `NewBar`, `NewSlider`, `NewArc`, `NewSwitch`, `NewCheckbox`, `NewDropdown`, `NewRoller`, `NewTabview`, `NewChart` (`ChartSeries`), `NewLed`, `NewSpinner`, `NewTable`, `NewList`, `NewTextarea`, `NewMsgbox`.
