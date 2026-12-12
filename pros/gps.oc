@@ -1,0 +1,118 @@
+package pros;
+
+extern i32 gps_initialize_full(u8 port, f64 xInitial, f64 yInitial, f64 headingInitial, f64 xOffset, f64 yOffset);
+extern i32 gps_set_offset(u8 port, f64 xOffset, f64 yOffset);
+extern GpsPosition gps_get_offset(u8 port);
+extern i32 gps_set_position(u8 port, f64 xInitial, f64 yInitial, f64 headingInitial);
+extern i32 gps_set_data_rate(u8 port, u32 rate);
+extern f64 gps_get_error(u8 port);
+extern GpsStatus gps_get_position_and_orientation(u8 port);
+extern GpsPosition gps_get_position(u8 port);
+extern f64 gps_get_position_x(u8 port);
+extern f64 gps_get_position_y(u8 port);
+extern GpsOrientation gps_get_orientation(u8 port);
+extern f64 gps_get_pitch(u8 port);
+extern f64 gps_get_roll(u8 port);
+extern f64 gps_get_yaw(u8 port);
+extern f64 gps_get_heading(u8 port);
+extern f64 gps_get_heading_raw(u8 port);
+extern GpsGyro gps_get_gyro_rate(u8 port);
+extern f64 gps_get_gyro_rate_x(u8 port);
+extern f64 gps_get_gyro_rate_y(u8 port);
+extern f64 gps_get_gyro_rate_z(u8 port);
+extern GpsAccel gps_get_accel(u8 port);
+extern f64 gps_get_accel_x(u8 port);
+extern f64 gps_get_accel_y(u8 port);
+extern f64 gps_get_accel_z(u8 port);
+
+// GpsPosition is gps_position_s_t: X and Y coordinates in meters.
+// On failure, all fields are ErrFloat.
+pack struct GpsPosition { X, Y f64; }
+
+// GpsStatus is gps_status_s_t: position in meters and orientation in degrees.
+// On failure, all fields are ErrFloat.
+pack struct GpsStatus { X, Y, Pitch, Roll, Yaw f64; }
+
+// GpsOrientation is gps_orientation_s_t: pitch, roll, and yaw in degrees.
+// On failure, all fields are ErrFloat.
+pack struct GpsOrientation { Pitch, Roll, Yaw f64; }
+
+// GpsGyro is gps_gyro_s_t: angular velocity in degrees per second.
+// On failure, all fields are ErrFloat.
+struct GpsGyro { X, Y, Z f64; }
+
+// GpsAccel is gps_accel_s_t: acceleration in g.
+// On failure, all fields are ErrFloat.
+struct GpsAccel { X, Y, Z f64; }
+
+// Gps is a V5 Game Positioning System sensor.
+struct Gps { port u8; }
+
+// NewGps returns the GPS sensor on smart port (1-21).
+func NewGps(port int) Gps { return Gps{smartPort(port)}; }
+
+// NewGpsWith returns a GPS sensor and configures its initial pose and mounting offset.
+func NewGpsWith(port int, xInitial, yInitial, headingInitial, xOffset, yOffset float) Gps {
+    g := NewGps(port);
+    g.InitializeFull(xInitial, yInitial, headingInitial, xOffset, yOffset);
+    return g;
+}
+
+func (g Gps) Port() int { return g.port->int; }
+
+// InitializeFull sets initial field coordinates (meters), heading (degrees),
+// and sensor mounting offset from the center of turning (meters).
+func (g Gps) InitializeFull(xInitial, yInitial, headingInitial, xOffset, yOffset float) bool {
+    return ok(extern.gps_initialize_full(g.port, xInitial, yInitial, headingInitial, xOffset, yOffset));
+}
+
+// SetOffset sets the sensor offset from the center of turning in meters.
+func (g Gps) SetOffset(xOffset, yOffset float) bool {
+    return ok(extern.gps_set_offset(g.port, xOffset, yOffset));
+}
+
+// Offset returns the configured sensor offset in meters.
+func (g Gps) Offset() GpsPosition { return extern.gps_get_offset(g.port); }
+
+// SetPosition sets the robot's initial field coordinates (meters) and heading (degrees).
+func (g Gps) SetPosition(xInitial, yInitial, headingInitial float) bool {
+    return ok(extern.gps_set_position(g.port, xInitial, yInitial, headingInitial));
+}
+
+// SetDataRate sets the refresh period in milliseconds (minimum 5).
+func (g Gps) SetDataRate(ms int) bool { return ok(extern.gps_set_data_rate(g.port, ms->u32)); }
+
+// Error returns the estimated RMS position error in meters.
+func (g Gps) Error() float { return extern.gps_get_error(g.port); }
+
+// Status returns both position (meters) and orientation (degrees).
+func (g Gps) Status() GpsStatus { return extern.gps_get_position_and_orientation(g.port); }
+
+// Position returns the X and Y field coordinates in meters.
+func (g Gps) Position() GpsPosition { return extern.gps_get_position(g.port); }
+func (g Gps) PositionX() float { return extern.gps_get_position_x(g.port); }
+func (g Gps) PositionY() float { return extern.gps_get_position_y(g.port); }
+
+// Orientation returns pitch, roll, and yaw in degrees.
+func (g Gps) Orientation() GpsOrientation { return extern.gps_get_orientation(g.port); }
+func (g Gps) Pitch() float { return extern.gps_get_pitch(g.port); }
+func (g Gps) Roll() float { return extern.gps_get_roll(g.port); }
+func (g Gps) Yaw() float { return extern.gps_get_yaw(g.port); }
+
+// Heading returns heading in [0, 360) degrees clockwise from north.
+func (g Gps) Heading() float { return extern.gps_get_heading(g.port); }
+
+// HeadingRaw returns unbounded heading in degrees.
+func (g Gps) HeadingRaw() float { return extern.gps_get_heading_raw(g.port); }
+
+// GyroRate returns the raw gyroscope angular velocity in degrees per second.
+func (g Gps) GyroRate() GpsGyro { return extern.gps_get_gyro_rate(g.port); }
+func (g Gps) GyroRateX() float { return extern.gps_get_gyro_rate_x(g.port); }
+func (g Gps) GyroRateY() float { return extern.gps_get_gyro_rate_y(g.port); }
+func (g Gps) GyroRateZ() float { return extern.gps_get_gyro_rate_z(g.port); }
+
+// Accel returns the raw accelerometer reading in g.
+func (g Gps) Accel() GpsAccel { return extern.gps_get_accel(g.port); }
+func (g Gps) AccelX() float { return extern.gps_get_accel_x(g.port); }
+func (g Gps) AccelY() float { return extern.gps_get_accel_y(g.port); }
+func (g Gps) AccelZ() float { return extern.gps_get_accel_z(g.port); }
