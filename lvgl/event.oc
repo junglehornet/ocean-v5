@@ -1,0 +1,84 @@
+package lvgl;
+
+// EventCallback is lv_event_cb_t: a C callback receiving an lv_event_t*.
+// Wrap the parameter with EventFromPtr(raw) inside your `extern func`.
+type EventCallback = extern func(*void) void;
+
+extern *void lv_obj_add_event_cb(*void obj, EventCallback cb, i32 filter, *void user_data);
+extern bool lv_obj_remove_event_cb(*void obj, EventCallback cb);
+extern bool lv_obj_remove_event_dsc(*void obj, *void dsc);
+extern i32 lv_obj_send_event(*void obj, i32 event_code, *void param);
+extern i32 lv_event_get_code(*void e);
+extern *void lv_event_get_target_obj(*void e);
+extern *void lv_event_get_current_target_obj(*void e);
+extern *void lv_event_get_user_data(*void e);
+extern *void lv_event_get_param(*void e);
+extern void lv_event_stop_bubbling(*void e);
+extern void lv_event_stop_processing(*void e);
+
+// Event code constants (lv_event_code_t in LVGL 9.2).
+EventAll: const i32 = 0;
+EventPressed: const i32 = 1;
+EventPressing: const i32 = 2;
+EventPressLost: const i32 = 3;
+EventShortClicked: const i32 = 4;
+EventSingleClicked: const i32 = 5;
+EventDoubleClicked: const i32 = 6;
+EventTripleClicked: const i32 = 7;
+EventLongPressed: const i32 = 8;
+EventLongPressedRepeat: const i32 = 9;
+EventClicked: const i32 = 10;
+EventReleased: const i32 = 11;
+EventScrollBegin: const i32 = 12;
+EventScrollThrowBegin: const i32 = 13;
+EventScrollEnd: const i32 = 14;
+EventScroll: const i32 = 15;
+EventGesture: const i32 = 16;
+EventKey: const i32 = 17;
+EventRotary: const i32 = 18;
+EventFocused: const i32 = 19;
+EventDefocused: const i32 = 20;
+EventLeave: const i32 = 21;
+EventValueChanged: const i32 = 35;
+EventInsert: const i32 = 36;
+EventRefresh: const i32 = 37;
+EventReady: const i32 = 38;
+EventCancel: const i32 = 39;
+EventCreate: const i32 = 40;
+EventDelete: const i32 = 41;
+EventScreenUnloadStart: const i32 = 45;
+EventScreenLoadStart: const i32 = 46;
+EventScreenLoaded: const i32 = 47;
+EventScreenUnloaded: const i32 = 48;
+
+// Event wraps an lv_event_t* passed to an EventCallback.
+struct Event { ptr *void; }
+
+// EventFromPtr wraps the raw *void argument received by an EventCallback.
+func EventFromPtr(raw *void) Event { return Event{raw}; }
+
+func (e Event) Code() i32 { return extern.lv_event_get_code(e.ptr); }
+func (e Event) Target() Obj { return Obj{extern.lv_event_get_target_obj(e.ptr)}; }
+func (e Event) CurrentTarget() Obj { return Obj{extern.lv_event_get_current_target_obj(e.ptr)}; }
+func (e Event) UserData() *void { return extern.lv_event_get_user_data(e.ptr); }
+func (e Event) Param() *void { return extern.lv_event_get_param(e.ptr); }
+func (e Event) StopBubbling() { extern.lv_event_stop_bubbling(e.ptr); }
+func (e Event) StopProcessing() { extern.lv_event_stop_processing(e.ptr); }
+
+// AddEventCb registers a C event callback on o for events matching filter.
+// Returns the lv_event_dsc_t* descriptor (pass to RemoveEventDsc to unregister).
+func (o Obj) AddEventCb(cb EventCallback, filter i32, userData *void) *void {
+    return extern.lv_obj_add_event_cb(o.ptr, cb, filter, userData);
+}
+
+func (o Obj) RemoveEventCb(cb EventCallback) bool {
+    return extern.lv_obj_remove_event_cb(o.ptr, cb);
+}
+
+func (o Obj) RemoveEventDsc(dsc *void) bool {
+    return extern.lv_obj_remove_event_dsc(o.ptr, dsc);
+}
+
+func (o Obj) SendEvent(code i32, param *void) bool {
+    return extern.lv_obj_send_event(o.ptr, code, param) == 1;
+}

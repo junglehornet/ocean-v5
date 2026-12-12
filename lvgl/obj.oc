@@ -1,0 +1,132 @@
+package lvgl;
+
+extern *void lv_obj_create(*void parent);
+extern void lv_obj_delete(*void obj);
+extern void lv_obj_delete_delayed(*void obj, u32 delay_ms);
+extern void lv_obj_delete_async(*void obj);
+extern void lv_obj_clean(*void obj);
+extern void lv_obj_set_parent(*void obj, *void parent);
+extern void lv_obj_move_to_index(*void obj, i32 index);
+extern *void lv_obj_get_screen(*const void obj);
+extern *void lv_obj_get_parent(*const void obj);
+extern *void lv_obj_get_child(*const void obj, i32 idx);
+extern u32 lv_obj_get_child_count(*const void obj);
+
+extern void lv_obj_set_pos(*void obj, i32 x, i32 y);
+extern void lv_obj_set_x(*void obj, i32 x);
+extern void lv_obj_set_y(*void obj, i32 y);
+extern void lv_obj_set_size(*void obj, i32 w, i32 h);
+extern void lv_obj_set_width(*void obj, i32 w);
+extern void lv_obj_set_height(*void obj, i32 h);
+extern void lv_obj_set_content_width(*void obj, i32 w);
+extern void lv_obj_set_content_height(*void obj, i32 h);
+extern void lv_obj_set_align(*void obj, i32 align);
+extern void lv_obj_align(*void obj, i32 align, i32 x_ofs, i32 y_ofs);
+extern void lv_obj_align_to(*void obj, *const void base, i32 align, i32 x_ofs, i32 y_ofs);
+extern void lv_obj_center(*void obj);
+extern void lv_obj_update_layout(*const void obj);
+extern i32 lv_obj_get_x(*const void obj);
+extern i32 lv_obj_get_y(*const void obj);
+extern i32 lv_obj_get_width(*const void obj);
+extern i32 lv_obj_get_height(*const void obj);
+
+extern void lv_obj_add_flag(*void obj, u32 flag);
+extern void lv_obj_remove_flag(*void obj, u32 flag);
+extern bool lv_obj_has_flag(*const void obj, u32 flag);
+extern void lv_obj_add_state(*void obj, u16 state);
+extern void lv_obj_remove_state(*void obj, u16 state);
+extern bool lv_obj_has_state(*const void obj, u16 state);
+
+extern void lv_obj_set_user_data(*void obj, *void user_data);
+extern *void lv_obj_get_user_data(*void obj);
+
+extern void lv_obj_set_flex_flow(*void obj, i32 flow);
+extern void lv_obj_set_flex_align(*void obj, i32 main_place, i32 cross_place, i32 track_cross_place);
+extern void lv_obj_set_flex_grow(*void obj, u8 grow);
+
+// Obj is an opaque handle to an LVGL widget (lv_obj_t*).
+struct Obj { ptr *void; }
+
+// NewObj creates a base container widget as a child of parent.
+func NewObj(parent Obj) Obj { return Obj{extern.lv_obj_create(parent.ptr)}; }
+
+// ObjFromPtr wraps a raw lv_obj_t* pointer.
+func ObjFromPtr(ptr *void) Obj { return Obj{ptr}; }
+
+func (o Obj) IsValid() bool { return o.ptr != zero(*void); }
+func (o Obj) Ptr() *void { return o.ptr; }
+
+// Tree & lifecycle
+func (o Obj) Delete() { extern.lv_obj_delete(o.ptr); }
+func (o Obj) DeleteDelayed(delayMs int) { extern.lv_obj_delete_delayed(o.ptr, delayMs->u32); }
+func (o Obj) DeleteAsync() { extern.lv_obj_delete_async(o.ptr); }
+func (o Obj) Clean() { extern.lv_obj_clean(o.ptr); }
+func (o Obj) SetParent(parent Obj) { extern.lv_obj_set_parent(o.ptr, parent.ptr); }
+func (o Obj) MoveToIndex(index int) { extern.lv_obj_move_to_index(o.ptr, index->i32); }
+func (o Obj) MoveForeground() { extern.lv_obj_move_to_index(o.ptr, -1); }
+func (o Obj) MoveBackground() { extern.lv_obj_move_to_index(o.ptr, 0); }
+func (o Obj) Screen() Obj { return Obj{extern.lv_obj_get_screen(o.ptr)}; }
+func (o Obj) Parent() Obj { return Obj{extern.lv_obj_get_parent(o.ptr)}; }
+func (o Obj) Child(index int) Obj { return Obj{extern.lv_obj_get_child(o.ptr, index->i32)}; }
+func (o Obj) ChildCount() int { return extern.lv_obj_get_child_count(o.ptr)->int; }
+
+// Position & size
+func (o Obj) SetPos(x, y int) { extern.lv_obj_set_pos(o.ptr, x->i32, y->i32); }
+func (o Obj) SetX(x int) { extern.lv_obj_set_x(o.ptr, x->i32); }
+func (o Obj) SetY(y int) { extern.lv_obj_set_y(o.ptr, y->i32); }
+func (o Obj) SetSize(w, h int) { extern.lv_obj_set_size(o.ptr, w->i32, h->i32); }
+func (o Obj) SetWidth(w int) { extern.lv_obj_set_width(o.ptr, w->i32); }
+func (o Obj) SetHeight(h int) { extern.lv_obj_set_height(o.ptr, h->i32); }
+func (o Obj) SetContentWidth(w int) { extern.lv_obj_set_content_width(o.ptr, w->i32); }
+func (o Obj) SetContentHeight(h int) { extern.lv_obj_set_content_height(o.ptr, h->i32); }
+func (o Obj) SetAlign(align Align) { extern.lv_obj_set_align(o.ptr, align.raw()); }
+func (o Obj) Align(align Align, xOfs, yOfs int) {
+    extern.lv_obj_align(o.ptr, align.raw(), xOfs->i32, yOfs->i32);
+}
+func (o Obj) AlignTo(base Obj, align Align, xOfs, yOfs int) {
+    extern.lv_obj_align_to(o.ptr, base.ptr, align.raw(), xOfs->i32, yOfs->i32);
+}
+func (o Obj) Center() { extern.lv_obj_center(o.ptr); }
+func (o Obj) UpdateLayout() { extern.lv_obj_update_layout(o.ptr); }
+func (o Obj) X() int { return extern.lv_obj_get_x(o.ptr)->int; }
+func (o Obj) Y() int { return extern.lv_obj_get_y(o.ptr)->int; }
+func (o Obj) Width() int { return extern.lv_obj_get_width(o.ptr)->int; }
+func (o Obj) Height() int { return extern.lv_obj_get_height(o.ptr)->int; }
+
+// Flags & states
+func (o Obj) AddFlag(flag u32) { extern.lv_obj_add_flag(o.ptr, flag); }
+func (o Obj) RemoveFlag(flag u32) { extern.lv_obj_remove_flag(o.ptr, flag); }
+func (o Obj) HasFlag(flag u32) bool { return extern.lv_obj_has_flag(o.ptr, flag); }
+func (o Obj) AddState(state u32) { extern.lv_obj_add_state(o.ptr, state->u16); }
+func (o Obj) RemoveState(state u32) { extern.lv_obj_remove_state(o.ptr, state->u16); }
+func (o Obj) HasState(state u32) bool { return extern.lv_obj_has_state(o.ptr, state->u16); }
+
+// Convenience state & flag helpers
+func (o Obj) SetHidden(hidden bool) {
+    if (hidden) o.AddFlag(FlagHidden);
+    else o.RemoveFlag(FlagHidden);
+}
+func (o Obj) IsHidden() bool { return o.HasFlag(FlagHidden); }
+
+func (o Obj) SetChecked(checked bool) {
+    if (checked) o.AddState(StateChecked);
+    else o.RemoveState(StateChecked);
+}
+func (o Obj) IsChecked() bool { return o.HasState(StateChecked); }
+
+func (o Obj) SetDisabled(disabled bool) {
+    if (disabled) o.AddState(StateDisabled);
+    else o.RemoveState(StateDisabled);
+}
+func (o Obj) IsDisabled() bool { return o.HasState(StateDisabled); }
+
+// User data
+func (o Obj) SetUserData(data *void) { extern.lv_obj_set_user_data(o.ptr, data); }
+func (o Obj) UserData() *void { return extern.lv_obj_get_user_data(o.ptr); }
+
+// Flex layout
+func (o Obj) SetFlexFlow(flow FlexFlow) { extern.lv_obj_set_flex_flow(o.ptr, flow.raw()); }
+func (o Obj) SetFlexAlign(mainPlace, crossPlace, trackPlace FlexAlign) {
+    extern.lv_obj_set_flex_align(o.ptr, mainPlace.raw(), crossPlace.raw(), trackPlace.raw());
+}
+func (o Obj) SetFlexGrow(grow int) { extern.lv_obj_set_flex_grow(o.ptr, grow->u8); }
