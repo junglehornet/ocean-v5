@@ -1,0 +1,163 @@
+package pros;
+
+// Rgb packs 8-bit red, green, and blue channels into a 24-bit 0x00RRGGBB color.
+func Rgb(r, g, b int) u32 {
+    return (((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF))->u32;
+}
+
+// ColorR extracts the red channel (0-255) from a 0x00RRGGBB color.
+func ColorR(color u32) int { return ((color >> 16) & 0xFF)->int; }
+
+// ColorG extracts the green channel (0-255) from a 0x00RRGGBB color.
+func ColorG(color u32) int { return ((color >> 8) & 0xFF)->int; }
+
+// ColorB extracts the blue channel (0-255) from a 0x00RRGGBB color.
+func ColorB(color u32) int { return (color & 0xFF)->int; }
+
+// Standard PROS 24-bit RGB color constants (pros/colors.h).
+ColorAliceBlue: const u32 = 0x00F0F8FF;
+ColorAntiqueWhite: const u32 = 0x00FAEBD7;
+ColorAqua: const u32 = 0x0000FFFF;
+ColorAquamarine: const u32 = 0x007FFFD4;
+ColorAzure: const u32 = 0x00F0FFFF;
+ColorBeige: const u32 = 0x00F5F5DC;
+ColorBisque: const u32 = 0x00FFE4C4;
+ColorBlack: const u32 = 0x00000000;
+ColorBlanchedAlmond: const u32 = 0x00FFEBCD;
+ColorBlue: const u32 = 0x000000FF;
+ColorBlueViolet: const u32 = 0x008A2BE2;
+ColorBrown: const u32 = 0x00A52A2A;
+ColorBurlyWood: const u32 = 0x00DEB887;
+ColorCadetBlue: const u32 = 0x005F9EA0;
+ColorChartreuse: const u32 = 0x007FFF00;
+ColorChocolate: const u32 = 0x00D2691E;
+ColorCoral: const u32 = 0x00FF7F50;
+ColorCornflowerBlue: const u32 = 0x006495ED;
+ColorCornsilk: const u32 = 0x00FFF8DC;
+ColorCrimson: const u32 = 0x00DC143C;
+ColorCyan: const u32 = 0x0000FFFF;
+ColorDarkBlue: const u32 = 0x0000008B;
+ColorDarkCyan: const u32 = 0x00008B8B;
+ColorDarkGoldenrod: const u32 = 0x00B8860B;
+ColorDarkGray: const u32 = 0x00A9A9A9;
+ColorDarkGrey: const u32 = 0x00A9A9A9;
+ColorDarkGreen: const u32 = 0x00006400;
+ColorDarkKhaki: const u32 = 0x00BDB76B;
+ColorDarkMagenta: const u32 = 0x008B008B;
+ColorDarkOliveGreen: const u32 = 0x00556B2F;
+ColorDarkOrange: const u32 = 0x00FF8C00;
+ColorDarkOrchid: const u32 = 0x009932CC;
+ColorDarkRed: const u32 = 0x008B0000;
+ColorDarkSalmon: const u32 = 0x00E9967A;
+ColorDarkSeaGreen: const u32 = 0x008FBC8F;
+ColorDarkSlateGray: const u32 = 0x002F4F4F;
+ColorDarkSlateGrey: const u32 = 0x002F4F4F;
+ColorDarkTurquoise: const u32 = 0x0000CED1;
+ColorDarkViolet: const u32 = 0x009400D3;
+ColorDeepPink: const u32 = 0x00FF1493;
+ColorDeepSkyBlue: const u32 = 0x0000BFFF;
+ColorDimGray: const u32 = 0x00696969;
+ColorDimGrey: const u32 = 0x00696969;
+ColorDodgerBlue: const u32 = 0x001E90FF;
+ColorFireBrick: const u32 = 0x00B22222;
+ColorFloralWhite: const u32 = 0x00FFFAF0;
+ColorForestGreen: const u32 = 0x00228B22;
+ColorFuchsia: const u32 = 0x00FF00FF;
+ColorGainsboro: const u32 = 0x00DCDCDC;
+ColorGhostWhite: const u32 = 0x00F8F8FF;
+ColorGold: const u32 = 0x00FFD700;
+ColorGoldenrod: const u32 = 0x00DAA520;
+ColorGray: const u32 = 0x00808080;
+ColorGrey: const u32 = 0x00808080;
+ColorGreen: const u32 = 0x00008000;
+ColorGreenYellow: const u32 = 0x00ADFF2F;
+ColorHoneydew: const u32 = 0x00F0FFF0;
+ColorHotPink: const u32 = 0x00FF69B4;
+ColorIndianRed: const u32 = 0x00CD5C5C;
+ColorIndigo: const u32 = 0x004B0082;
+ColorIvory: const u32 = 0x00FFFFF0;
+ColorKhaki: const u32 = 0x00F0E68C;
+ColorLavender: const u32 = 0x00E6E6FA;
+ColorLavenderBlush: const u32 = 0x00FFF0F5;
+ColorLawnGreen: const u32 = 0x007CFC00;
+ColorLemonChiffon: const u32 = 0x00FFFACD;
+ColorLightBlue: const u32 = 0x00ADD8E6;
+ColorLightCoral: const u32 = 0x00F08080;
+ColorLightCyan: const u32 = 0x00E0FFFF;
+ColorLightGoldenrodYellow: const u32 = 0x00FAFAD2;
+ColorLightGreen: const u32 = 0x0090EE90;
+ColorLightGray: const u32 = 0x00D3D3D3;
+ColorLightGrey: const u32 = 0x00D3D3D3;
+ColorLightPink: const u32 = 0x00FFB6C1;
+ColorLightSalmon: const u32 = 0x00FFA07A;
+ColorLightSeaGreen: const u32 = 0x0020B2AA;
+ColorLightSkyBlue: const u32 = 0x0087CEFA;
+ColorLightSlateGray: const u32 = 0x00778899;
+ColorLightSlateGrey: const u32 = 0x00778899;
+ColorLightSteelBlue: const u32 = 0x00B0C4DE;
+ColorLightYellow: const u32 = 0x00FFFFE0;
+ColorLime: const u32 = 0x0000FF00;
+ColorLimeGreen: const u32 = 0x0032CD32;
+ColorLinen: const u32 = 0x00FAF0E6;
+ColorMagenta: const u32 = 0x00FF00FF;
+ColorMaroon: const u32 = 0x00800000;
+ColorMediumAquamarine: const u32 = 0x0066CDAA;
+ColorMediumBlue: const u32 = 0x000000CD;
+ColorMediumOrchid: const u32 = 0x00BA55D3;
+ColorMediumPurple: const u32 = 0x009370DB;
+ColorMediumSeaGreen: const u32 = 0x003CB371;
+ColorMediumSlateBlue: const u32 = 0x007B68EE;
+ColorMediumSpringGreen: const u32 = 0x0000FA9A;
+ColorMediumTurquoise: const u32 = 0x0048D1CC;
+ColorMediumVioletRed: const u32 = 0x00C71585;
+ColorMidnightBlue: const u32 = 0x00191970;
+ColorMintCream: const u32 = 0x00F5FFFA;
+ColorMistyRose: const u32 = 0x00FFE4E1;
+ColorMoccasin: const u32 = 0x00FFE4B5;
+ColorNavajoWhite: const u32 = 0x00FFDEAD;
+ColorNavy: const u32 = 0x00000080;
+ColorOldLace: const u32 = 0x00FDF5E6;
+ColorOlive: const u32 = 0x00808000;
+ColorOliveDrab: const u32 = 0x006B8E23;
+ColorOrange: const u32 = 0x00FFA500;
+ColorOrangeRed: const u32 = 0x00FF4500;
+ColorOrchid: const u32 = 0x00DA70D6;
+ColorPaleGoldenrod: const u32 = 0x00EEE8AA;
+ColorPaleGreen: const u32 = 0x0098FB98;
+ColorPaleTurquoise: const u32 = 0x00AFEEEE;
+ColorPaleVioletRed: const u32 = 0x00DB7093;
+ColorPapayaWhip: const u32 = 0x00FFEFD5;
+ColorPeachPuff: const u32 = 0x00FFDAB9;
+ColorPeru: const u32 = 0x00CD853F;
+ColorPink: const u32 = 0x00FFC0CB;
+ColorPlum: const u32 = 0x00DDA0DD;
+ColorPowderBlue: const u32 = 0x00B0E0E6;
+ColorPurple: const u32 = 0x00800080;
+ColorRed: const u32 = 0x00FF0000;
+ColorRosyBrown: const u32 = 0x00BC8F8F;
+ColorRoyalBlue: const u32 = 0x004169E1;
+ColorSaddleBrown: const u32 = 0x008B4513;
+ColorSalmon: const u32 = 0x00FA8072;
+ColorSandyBrown: const u32 = 0x00F4A460;
+ColorSeaGreen: const u32 = 0x002E8B57;
+ColorSeashell: const u32 = 0x00FFF5EE;
+ColorSienna: const u32 = 0x00A0522D;
+ColorSilver: const u32 = 0x00C0C0C0;
+ColorSkyBlue: const u32 = 0x0087CEEB;
+ColorSlateBlue: const u32 = 0x006A5ACD;
+ColorSlateGray: const u32 = 0x00708090;
+ColorSlateGrey: const u32 = 0x00708090;
+ColorSnow: const u32 = 0x00FFFAFA;
+ColorSpringGreen: const u32 = 0x0000FF7F;
+ColorSteelBlue: const u32 = 0x004682B4;
+ColorTan: const u32 = 0x00D2B48C;
+ColorTeal: const u32 = 0x00008080;
+ColorThistle: const u32 = 0x00D8BFD8;
+ColorTomato: const u32 = 0x00FF6347;
+ColorTurquoise: const u32 = 0x0040E0D0;
+ColorViolet: const u32 = 0x00EE82EE;
+ColorWheat: const u32 = 0x00F5DEB3;
+ColorWhite: const u32 = 0x00FFFFFF;
+ColorWhiteSmoke: const u32 = 0x00F5F5F5;
+ColorYellow: const u32 = 0x00FFFF00;
+ColorYellowGreen: const u32 = 0x009ACD32;
