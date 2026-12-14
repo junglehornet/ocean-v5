@@ -161,7 +161,7 @@ $(BINDIR)/ocean.o: $(BINDIR)/ocean.ll
 # 3. ARM C shims (aggregate sensor ABI and PROS 4.2.2 workarounds), built with PROS's GCC.
 $(BINDIR)/ocean_shims.o: $(OCEAN_V5)/pros/shims.c
 	@mkdir -p $(BINDIR)
-	$(CC) -c $(MFLAGS) $(CPPFLAGS) $(GCCFLAGS) -o $@ $<
+	$(CC) -c $(MFLAGS) $(INCLUDE) $(CPPFLAGS) $(GCCFLAGS) -o $@ $<
 
 # 4. The Ocean runtime (allocation, arrays, panics), built with PROS's GCC and newlib.
 $(BINDIR)/ocean_runtime.o: $(OCEAN_RUNTIME)

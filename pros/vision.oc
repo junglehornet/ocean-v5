@@ -12,8 +12,8 @@ extern i32 vision_get_object_count(u8 port);
 extern i32 vision_get_white_balance(u8 port);
 extern i32 vision_print_signature(VisionSignature sig);
 extern i32 ocean_vision_read_by_size(u8 port, u32 size_id, u32 object_count, buffer<VisionObject> object_arr);
-extern i32 vision_read_by_sig(u8 port, u32 size_id, u32 sig_id, u32 object_count, buffer<VisionObject> object_arr);
-extern i32 vision_read_by_code(u8 port, u32 size_id, u16 color_code, u32 object_count, buffer<VisionObject> object_arr);
+extern i32 ocean_vision_read_by_sig(u8 port, u32 size_id, u32 sig_id, u32 object_count, buffer<VisionObject> object_arr);
+extern i32 ocean_vision_read_by_code(u8 port, u32 size_id, u16 color_code, u32 object_count, buffer<VisionObject> object_arr);
 extern VisionSignature vision_get_signature(u8 port, u8 signature_id);
 extern i32 vision_set_signature(u8 port, u8 signature_id, *VisionSignature signature_ptr);
 extern i32 vision_set_auto_white_balance(u8 port, u8 enable);
@@ -146,7 +146,7 @@ func (v Vision) ReadBySig(sizeId, sigId, count int) []VisionObject {
     if (sizeId < 0 || count <= 0) return {};
     if (count > 255) count = 255;
     arr := [count]VisionObject;
-    n := extern.vision_read_by_sig(v.port, sizeId->u32, sigId->u32, count->u32, arr.data)->int;
+    n := extern.ocean_vision_read_by_sig(v.port, sizeId->u32, sigId->u32, count->u32, arr.data)->int;
     if (n <= 0 || IsErr(n)) return {};
     if (n > count) n = count;
     out: []VisionObject;
@@ -159,7 +159,7 @@ func (v Vision) ReadByCode(sizeId int, code VisionColorCode, count int) []Vision
     if (sizeId < 0 || count <= 0) return {};
     if (count > 255) count = 255;
     arr := [count]VisionObject;
-    n := extern.vision_read_by_code(v.port, sizeId->u32, code, count->u32, arr.data)->int;
+    n := extern.ocean_vision_read_by_code(v.port, sizeId->u32, code, count->u32, arr.data)->int;
     if (n <= 0 || IsErr(n)) return {};
     if (n > count) n = count;
     out: []VisionObject;

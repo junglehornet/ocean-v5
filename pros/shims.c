@@ -18,6 +18,7 @@
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 #include "pros/error.h"
 #include "pros/gps.h"
@@ -95,36 +96,62 @@ extern void task_notify_when_deleting(task_t target_task, task_t task_to_notify,
 
 struct ocean_join_ctx {
     task_t target;
+    task_t caller;
     volatile int finished;
+    volatile int refs;
 };
+
+static void ocean_join_ctx_release(struct ocean_join_ctx* ctx) {
+    if (__atomic_sub_fetch(&ctx->refs, 1, __ATOMIC_ACQ_REL) == 0) {
+        free(ctx);
+    }
+}
 
 static void ocean_join_waiter(void* arg) {
     struct ocean_join_ctx* ctx = (struct ocean_join_ctx*)arg;
-    task_notify_when_deleting(ctx->target, NULL, 1, E_NOTIFY_ACTION_INCR);
+    task_notify_when_deleting(ctx->target, NULL, 1u, E_NOTIFY_ACTION_BITS);
+    task_notify_when_deleting(ctx->caller, NULL, 2u, E_NOTIFY_ACTION_BITS);
+    bool caller_deleted = false;
     for (;;) {
-        task_state_e_t st = task_get_state(ctx->target);
-        if (st == E_TASK_STATE_DELETED || st == E_TASK_STATE_INVALID) {
+        task_state_e_t caller_st = task_get_state(ctx->caller);
+        if (caller_st == E_TASK_STATE_DELETED || caller_st == E_TASK_STATE_INVALID) {
+            caller_deleted = true;
             break;
         }
-        if (task_notify_take(true, 20) != 0) {
+        task_state_e_t target_st = task_get_state(ctx->target);
+        if (target_st == E_TASK_STATE_DELETED || target_st == E_TASK_STATE_INVALID) {
+            break;
+        }
+        uint32_t notif = task_notify_take(true, 20);
+        if ((notif & 2u) != 0) {
+            caller_deleted = true;
+            break;
+        }
+        if ((notif & 1u) != 0) {
             break;
         }
     }
+    if (caller_deleted) {
+        // Caller was deleted before finished was published, so it will never
+        // exit its wait loop or release its reference.
+        free(ctx);
+        return;
+    }
     __atomic_store_n(&ctx->finished, 1, __ATOMIC_RELEASE);
+    ocean_join_ctx_release(ctx);
 }
 
 void ocean_task_join(task_t task) {
-    if (!task || task == task_get_current()) {
+    task_t caller = task_get_current();
+    if (!task || !caller || task == caller) {
         return;
     }
     task_state_e_t st = task_get_state(task);
     if (st == E_TASK_STATE_DELETED || st == E_TASK_STATE_INVALID) {
         return;
     }
-    struct ocean_join_ctx ctx = { .target = task, .finished = 0 };
-    uint32_t prio = task_get_priority(NULL);
-    task_t waiter = task_create(ocean_join_waiter, &ctx, prio, TASK_STACK_DEPTH_MIN, "ocean_join");
-    if (!waiter) {
+    struct ocean_join_ctx* ctx = (struct ocean_join_ctx*)malloc(sizeof(struct ocean_join_ctx));
+    if (!ctx) {
         for (;;) {
             st = task_get_state(task);
             if (st == E_TASK_STATE_DELETED || st == E_TASK_STATE_INVALID) {
@@ -134,9 +161,27 @@ void ocean_task_join(task_t task) {
         }
         return;
     }
-    while (!__atomic_load_n(&ctx.finished, __ATOMIC_ACQUIRE)) {
+    ctx->target = task;
+    ctx->caller = caller;
+    ctx->finished = 0;
+    ctx->refs = 2;
+    uint32_t prio = task_get_priority(NULL);
+    task_t waiter = task_create(ocean_join_waiter, ctx, prio, TASK_STACK_DEPTH_MIN, "ocean_join");
+    if (!waiter) {
+        free(ctx);
+        for (;;) {
+            st = task_get_state(task);
+            if (st == E_TASK_STATE_DELETED || st == E_TASK_STATE_INVALID) {
+                break;
+            }
+            delay(5);
+        }
+        return;
+    }
+    while (!__atomic_load_n(&ctx->finished, __ATOMIC_ACQUIRE)) {
         delay(2);
     }
+    ocean_join_ctx_release(ctx);
 }
 
 // ---- Screen print shims ---------------------------------------------------
@@ -207,7 +252,7 @@ uint32_t ocean_screen_print_at(int32_t txt_fmt, int16_t x, int16_t y, const char
     return 1;
 }
 
-// ---- Vision read_by_size shim ---------------------------------------------
+// ---- Vision batch-read shims ----------------------------------------------
 
 int32_t ocean_vision_read_by_size(uint8_t port, uint32_t size_id, uint32_t object_count,
                                   vision_object_s_t* object_arr) {
@@ -238,4 +283,53 @@ int32_t ocean_vision_read_by_size(uint8_t port, uint32_t size_id, uint32_t objec
         object_arr[written++] = obj;
     }
     return written;
+}
+
+static int32_t ocean_vision_read_filtered(uint8_t port, uint32_t size_id, uint32_t filter_sig,
+                                          uint32_t object_count, vision_object_s_t* object_arr) {
+    if (!object_arr || object_count == 0) {
+        return 0;
+    }
+    if (object_count > 255) {
+        object_count = 255;
+    }
+    for (uint32_t i = 0; i < object_count; i++) {
+        object_arr[i].signature = VISION_OBJECT_ERR_SIG;
+    }
+    int32_t total = vision_get_object_count(port);
+    if (total == PROS_ERR) {
+        return PROS_ERR;
+    }
+    if (total <= 0) {
+        return 0;
+    }
+    uint32_t count = (uint32_t)total;
+    uint32_t matched = 0;
+    uint32_t written = 0;
+    for (uint32_t i = 0; i < count && written < object_count; i++) {
+        vision_object_s_t obj = vision_get_by_size(port, i);
+        if (obj.signature == VISION_OBJECT_ERR_SIG) {
+            break;
+        }
+        if (obj.signature == filter_sig) {
+            if (matched >= size_id) {
+                object_arr[written++] = obj;
+            }
+            matched++;
+        }
+    }
+    return (int32_t)written;
+}
+
+int32_t ocean_vision_read_by_sig(uint8_t port, uint32_t size_id, uint32_t sig_id,
+                                 uint32_t object_count, vision_object_s_t* object_arr) {
+    if (sig_id == 0 || sig_id > 7) {
+        return PROS_ERR;
+    }
+    return ocean_vision_read_filtered(port, size_id, sig_id, object_count, object_arr);
+}
+
+int32_t ocean_vision_read_by_code(uint8_t port, uint32_t size_id, vision_color_code_t color_code,
+                                  uint32_t object_count, vision_object_s_t* object_arr) {
+    return ocean_vision_read_filtered(port, size_id, (uint32_t)color_code, object_count, object_arr);
 }
