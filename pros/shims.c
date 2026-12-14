@@ -91,35 +91,62 @@ void ocean_gps_get_accel(uint8_t port, gps_accel_s_t* out) {
 
 // ---- RTOS task_join shim --------------------------------------------------
 
-extern void task_notify_when_deleting(task_t target_task, task_t task_to_notify,
-                                      uint32_t value, notify_action_e_t notify_action);
-
-struct ocean_join_ctx {
-    task_t target;
-    volatile int finished;
-    volatile int refs;
+struct ocean_task_status {
+    task_t xHandle;
+    const char* pcTaskName;
+    uint32_t xTaskNumber;
+    task_state_e_t eCurrentState;
+    uint32_t uxCurrentPriority;
+    uint32_t uxBasePriority;
+    uint32_t ulRunTimeCounter;
+    void* pxStackBase;
+    uint16_t usStackHighWaterMark;
 };
 
-static void ocean_join_ctx_release(struct ocean_join_ctx* ctx) {
-    if (__atomic_sub_fetch(&ctx->refs, 1, __ATOMIC_ACQ_REL) == 0) {
-        free(ctx);
-    }
-}
+extern uint32_t uxTaskGetSystemState(struct ocean_task_status* const pxTaskStatusArray,
+                                     const uint32_t uxArraySize,
+                                     uint32_t* const pulTotalRunTime);
 
-static void ocean_join_waiter(void* arg) {
-    struct ocean_join_ctx* ctx = (struct ocean_join_ctx*)arg;
-    task_notify_when_deleting(ctx->target, NULL, 1u, E_NOTIFY_ACTION_INCR);
-    for (;;) {
-        if (task_notify_take(true, 20) != 0) {
-            break;
+// Snapshot live tasks via uxTaskGetSystemState without dereferencing `task`.
+// Returns 1 if `task` is alive, 0 if deleted/absent, or -1 if the snapshot
+// could not be taken and should be retried.
+static int ocean_find_live_task(task_t task, bool match_id, uint32_t expected_id, uint32_t* out_id) {
+    struct ocean_task_status stack_buf[24];
+    for (int attempt = 0; attempt < 4; attempt++) {
+        uint32_t needed = task_get_count() + (4u << attempt);
+        struct ocean_task_status* buf = stack_buf;
+        uint32_t cap = 24;
+        if (needed > cap) {
+            buf = (struct ocean_task_status*)malloc((size_t)needed * sizeof(struct ocean_task_status));
+            if (!buf) {
+                return -1;
+            }
+            cap = needed;
         }
-        task_state_e_t target_st = task_get_state(ctx->target);
-        if (target_st == E_TASK_STATE_DELETED || target_st == E_TASK_STATE_INVALID) {
-            break;
+        uint32_t n = uxTaskGetSystemState(buf, cap, NULL);
+        int found = -1;
+        if (n > 0) {
+            found = 0;
+            for (uint32_t i = 0; i < n; i++) {
+                if (buf[i].xHandle == task &&
+                    buf[i].eCurrentState != E_TASK_STATE_DELETED &&
+                    (!match_id || buf[i].xTaskNumber == expected_id)) {
+                    if (out_id) {
+                        *out_id = buf[i].xTaskNumber;
+                    }
+                    found = 1;
+                    break;
+                }
+            }
+        }
+        if (buf != stack_buf) {
+            free(buf);
+        }
+        if (found >= 0) {
+            return found;
         }
     }
-    __atomic_store_n(&ctx->finished, 1, __ATOMIC_RELEASE);
-    ocean_join_ctx_release(ctx);
+    return -1;
 }
 
 void ocean_task_join(task_t task) {
@@ -127,41 +154,22 @@ void ocean_task_join(task_t task) {
     if (!task || !caller || task == caller) {
         return;
     }
-    task_state_e_t st = task_get_state(task);
-    if (st == E_TASK_STATE_DELETED || st == E_TASK_STATE_INVALID) {
+    uint32_t target_id = 0;
+    int alive = ocean_find_live_task(task, false, 0, &target_id);
+    while (alive < 0) {
+        delay(5);
+        alive = ocean_find_live_task(task, false, 0, &target_id);
+    }
+    if (alive == 0) {
         return;
     }
-    struct ocean_join_ctx* ctx = (struct ocean_join_ctx*)malloc(sizeof(struct ocean_join_ctx));
-    if (!ctx) {
-        for (;;) {
-            st = task_get_state(task);
-            if (st == E_TASK_STATE_DELETED || st == E_TASK_STATE_INVALID) {
-                break;
-            }
-            delay(5);
+    for (;;) {
+        delay(5);
+        alive = ocean_find_live_task(task, true, target_id, NULL);
+        if (alive == 0) {
+            return;
         }
-        return;
     }
-    ctx->target = task;
-    ctx->finished = 0;
-    ctx->refs = 2;
-    uint32_t prio = task_get_priority(NULL);
-    task_t waiter = task_create(ocean_join_waiter, ctx, prio, TASK_STACK_DEPTH_MIN, "ocean_join");
-    if (!waiter) {
-        free(ctx);
-        for (;;) {
-            st = task_get_state(task);
-            if (st == E_TASK_STATE_DELETED || st == E_TASK_STATE_INVALID) {
-                break;
-            }
-            delay(5);
-        }
-        return;
-    }
-    while (!__atomic_load_n(&ctx->finished, __ATOMIC_ACQUIRE)) {
-        delay(2);
-    }
-    ocean_join_ctx_release(ctx);
 }
 
 // ---- Screen print shims ---------------------------------------------------
