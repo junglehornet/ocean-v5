@@ -27,15 +27,18 @@ extern f64 gps_get_accel_z(u8 port);
 
 // GpsPosition is gps_position_s_t: X and Y coordinates in meters.
 // On failure, all fields are ErrFloat.
-pack struct GpsPosition { X, Y f64; }
+@pack
+struct GpsPosition { X, Y f64; }
 
 // GpsStatus is gps_status_s_t: position in meters and orientation in degrees.
 // On failure, all fields are ErrFloat.
-pack struct GpsStatus { X, Y, Pitch, Roll, Yaw f64; }
+@pack
+struct GpsStatus { X, Y, Pitch, Roll, Yaw f64; }
 
 // GpsOrientation is gps_orientation_s_t: pitch, roll, and yaw in degrees.
 // On failure, all fields are ErrFloat.
-pack struct GpsOrientation { Pitch, Roll, Yaw f64; }
+@pack
+struct GpsOrientation { Pitch, Roll, Yaw f64; }
 
 // GpsGyro is gps_gyro_s_t: angular velocity in degrees per second.
 // On failure, all fields are ErrFloat.

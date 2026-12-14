@@ -30,11 +30,13 @@ extern i32 imu_set_yaw(u8 port, f64 target);
 
 // ImuQuaternion is quaternion_s_t: orientation as a unit quaternion.
 // On failure, all fields are ErrFloat.
-pack struct ImuQuaternion { X, Y, Z, W f64; }
+@pack
+struct ImuQuaternion { X, Y, Z, W f64; }
 
 // ImuEuler is euler_s_t: orientation as pitch, roll, and yaw in degrees.
 // On failure, all fields are ErrFloat.
-pack struct ImuEuler { Pitch, Roll, Yaw f64; }
+@pack
+struct ImuEuler { Pitch, Roll, Yaw f64; }
 
 // ImuGyro is imu_gyro_s_t: angular velocity in degrees per second.
 // On failure, all fields are ErrFloat.

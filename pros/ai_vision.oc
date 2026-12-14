@@ -69,7 +69,8 @@ struct AiVisionCode {
 }
 
 // AiVisionObjectColor is aivision_object_color_s_t.
-pack struct AiVisionObjectColor {
+@pack
+struct AiVisionObjectColor {
     XOffset u16;
     YOffset u16;
     Width u16;
@@ -78,7 +79,8 @@ pack struct AiVisionObjectColor {
 }
 
 // AiVisionObjectTag is aivision_object_tag_s_t: the 4 corners of an AprilTag.
-pack struct AiVisionObjectTag {
+@pack
+struct AiVisionObjectTag {
     X0 i16;
     Y0 i16;
     X1 i16;
@@ -90,7 +92,8 @@ pack struct AiVisionObjectTag {
 }
 
 // AiVisionObjectElement is aivision_object_element_s_t: an AI model element.
-pack struct AiVisionObjectElement {
+@pack
+struct AiVisionObjectElement {
     XOffset u16;
     YOffset u16;
     Width u16;
@@ -108,7 +111,8 @@ union AiVisionObjectData {
 // AiVisionObject is aivision_object_s_t.
 // Inspect Type against AiVisionDetectedColor/Code/Object/Tag to read the active
 // member of Object.
-pack struct AiVisionObject {
+@pack
+struct AiVisionObject {
     Id u8;
     Type u8;
     Object AiVisionObjectData;

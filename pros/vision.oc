@@ -51,7 +51,8 @@ func (z VisionZero) raw() i32 {
 type VisionColorCode = u16;
 
 // VisionSignature is vision_signature_s_t.
-pack struct VisionSignature {
+@pack
+struct VisionSignature {
     Id u8;
     _ buffer<u8, 3>;
     Range f32;
@@ -67,7 +68,8 @@ pack struct VisionSignature {
 
 // VisionObject is vision_object_s_t.
 // Note: Type is u8 matching arm-none-eabi's short enum layout for vision_object_type_e_t.
-pack struct VisionObject {
+@pack
+struct VisionObject {
     Signature u16;
     Type u8;
     LeftCoord i16;
