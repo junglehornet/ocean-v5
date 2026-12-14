@@ -22,7 +22,7 @@ extern f64 optical_get_brightness(u8 port);
 extern i32 optical_get_proximity(u8 port);
 extern i32 optical_set_led_pwm(u8 port, u8 value);
 extern i32 optical_get_led_pwm(u8 port);
-extern OpticalRgb optical_get_rgb(u8 port);
+extern void ocean_optical_get_rgb(u8 port, *OpticalRgb out);
 extern OpticalRaw optical_get_raw(u8 port);
 extern i32 optical_get_gesture(u8 port);
 extern OpticalGesture optical_get_gesture_raw(u8 port);
@@ -150,7 +150,11 @@ func (s Optical) SetLed(percent int) bool {
 func (s Optical) Led() int { return extern.optical_get_led_pwm(s.port)->int; }
 
 // Rgb returns the processed RGB and brightness values.
-func (s Optical) Rgb() OpticalRgb { return extern.optical_get_rgb(s.port); }
+func (s Optical) Rgb() OpticalRgb {
+    out: OpticalRgb;
+    extern.ocean_optical_get_rgb(s.port, &out);
+    return out;
+}
 
 // Raw returns the raw unprocessed RGBC channel values.
 func (s Optical) Raw() OpticalRaw { return extern.optical_get_raw(s.port); }

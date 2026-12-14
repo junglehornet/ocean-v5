@@ -40,6 +40,7 @@ btn.AddEventCb(&extern.onAutonClick, lvgl.EventClicked, zero(*void));
 | `pros/device.oc` | `DeviceType`, `PluggedType` (`device.h`) |
 | `pros/colors.oc` | `Rgb`, `ColorR`/`G`/`B`, and PROS `Color*` constants (`colors.h`) |
 | `pros/rtos.oc` | `Delay`, `Millis`, `Micros`, `Timer`, `Task`, `Mutex`, `RecursiveMutex`, notifications (`rtos.h`) |
+| `pros/shims.c` | ARM C shims for aggregate sensor ABI (HFA) and PROS 4.2.2 workarounds |
 | `lvgl/` | `Obj`, `Color`, `Event`, `Timer`, `Font`, layouts, styles, and widgets for PROS `liblvgl` (LVGL 9.2) |
 | `example/robot.oc` | A sample robot exporting PROS entry points with an LVGL autonomous selector GUI |
 
@@ -102,8 +103,8 @@ module robot
 
 ocean 0.1
 
-require ocean-v5 v0.0.0
-replace ocean-v5 => ../../ocean-v5
+require github.com/junglehornet/ocean-v5 v0.0.0
+replace github.com/junglehornet/ocean-v5 => ../../ocean-v5
 ```
 
 The package must export the PROS entry points with `extern func`. It doesn't need
@@ -136,7 +137,7 @@ OCEAN_RUNTIME ?= $(HOME)/ocean/compiler/runtime/core.c
 # Recursive (=), so it copies the CPU, FPU, float ABI and Thumb flags from
 # common.mk's MFLAGS when the rule runs.
 OCEAN_ARCH     = --target=armv7a-none-eabi $(filter -mcpu=% -mfpu=% -mfloat-abi=% -mthumb,$(MFLAGS))
-ELF_DEPS      += $(BINDIR)/ocean.o $(BINDIR)/ocean_runtime.o
+ELF_DEPS      += $(BINDIR)/ocean.o $(BINDIR)/ocean_shims.o $(BINDIR)/ocean_runtime.o
 ```
 
 Add the rules **below** the `-include ./common.mk` line, so they don't become the
@@ -157,7 +158,12 @@ $(BINDIR)/ocean.o: $(BINDIR)/ocean.ll
 	$(OCEAN_CLANG) $(OCEAN_ARCH) -Os -ffunction-sections -fdata-sections \
 		-funwind-tables -fno-pic -Wno-override-module -c -x ir $< -o $@
 
-# 3. The Ocean runtime (allocation, arrays, panics), built with PROS's GCC and newlib.
+# 3. ARM C shims (aggregate sensor ABI and PROS 4.2.2 workarounds), built with PROS's GCC.
+$(BINDIR)/ocean_shims.o: $(OCEAN_V5)/pros/shims.c
+	@mkdir -p $(BINDIR)
+	$(CC) -c $(MFLAGS) $(CPPFLAGS) $(GCCFLAGS) -o $@ $<
+
+# 4. The Ocean runtime (allocation, arrays, panics), built with PROS's GCC and newlib.
 $(BINDIR)/ocean_runtime.o: $(OCEAN_RUNTIME)
 	@mkdir -p $(BINDIR)
 	$(CC) -c $(MFLAGS) $(CPPFLAGS) $(GCCFLAGS) -w -DOC_LIBRARY -D__thread= -D_longjmp=longjmp -o $@ $<
@@ -245,7 +251,7 @@ These limits follow from how the object is built:
 
 ## API reference
 
-Everything below is in package `pros` (`import "ocean-v5/pros";`). The library
+Everything below is in package `pros` (`import "github.com/junglehornet/ocean-v5/pros";`). The library
 exports exactly these names.
 
 Unless a description says otherwise:
@@ -692,7 +698,7 @@ if (battery.Capacity() < 30) lcd.SetText(0, "Battery LOW");
 - **GPS (`gps.oc`)**: `NewGps`, `NewGpsWith`, `InitializeFull`, `SetOffset`, `Offset() GpsPosition`, `SetPosition`, `SetDataRate`, `Error`, `Status() GpsStatus`, `Position() GpsPosition`, `PositionX`/`Y`, `Orientation() GpsOrientation`, `Pitch`/`Roll`/`Yaw`, `Heading`, `HeadingRaw`, `GyroRate() GpsGyro`, `Accel() GpsAccel`.
 - **Vision (`vision.oc`)**: `NewVision`, `VisionSignatureFromUtility`, `CreateColorCode`, `GetBySize`/`GetBySig`/`GetByCode` returning `VisionObject`, `ReadBySize`/`ReadBySig`/`ReadByCode`, `ObjectCount`, `Signature`/`SetSignature`, `Exposure`/`SetExposure`, `WhiteBalance`/`SetWhiteBalance`, `SetAutoWhiteBalance`, `SetLed`/`ClearLed`, `SetZeroPoint`, `SetWifiMode`.
 - **AI Vision (`ai_vision.oc`)**: `NewAiVision`, `Reset`, `EnableDetectionTypes`/`DisableDetectionTypes`/`SetEnabledDetectionTypes`, `SetTagFamily`/`SetTagFamilyOverride`, `SetColor`/`Color`, `SetCode`/`Code`, `ObjectCount`, `Object`/`Objects` returning `AiVisionObject` (tagged union of `Color`, `Tag`, `Element`), `ClassNameCount`/`ClassName`, `StartAwb`, `SetUsbBoundingBoxOverlay`, `Temperature`.
-- **VEXlink (`link.oc`)**: `NewLink`, `NewLinkOverride`, `Connected`, `RawReceivableSize`, `RawTransmittableSize`, `TransmitRaw`/`ReceiveRaw`, `Transmit`/`Receive`, `ClearReceiveBuf`.
+- **VEXlink (`link.oc`)**: `NewLink`, `NewLinkOverride`, `Connected`, `RawReceivableSize`, `RawTransmittableSize`, `TransmitRaw`/`ReceiveRaw`, `Transmit`/`ReceiveExact`, `ClearReceiveBuf`.
 - **Generic Serial (`serial.oc`)**: `NewSerial`, `NewSerialRaw`, `Enable`, `SetBaudrate`, `Flush`, `ReadAvail`, `WriteFree`, `PeekByte`, `ReadByte`, `Read`, `WriteByte`, `Write`, `WriteString`.
 - **ADI & 3-Wire Expander (`adi.oc`)**: `AdiPort`, `AdiGyro`, `AdiPotentiometer` (`AdiPotentiometerType.Edr`/`V2`), `AdiLed` (WS2812B strips), and `NewExt*` constructors for all ADI devices on a 3-Wire Expander smart port (`1`–`21`).
 - **RTOS Tasks & Mutexes (`rtos.oc`)**: `CreateTask`/`CreateTaskWith` (taking `TaskFn = extern func(*void) void`), `CurrentTask`, `TaskByName`, `TaskCount`, `TaskNotifyTake`, `Task` methods (`Delete`, `Priority`, `SetPriority`, `State`, `Suspend`, `Resume`, `Name`, `Notify`, `NotifyExt`, `NotifyClear`, `Join`), `Mutex`, and `RecursiveMutex`.

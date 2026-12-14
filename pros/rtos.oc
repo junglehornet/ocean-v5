@@ -20,7 +20,7 @@ extern buffer<i8> task_get_name(*void task);
 extern *void task_get_by_name(buffer<const i8> name);
 extern *void task_get_current();
 extern u32 task_notify(*void task);
-extern void task_join(*void task);
+extern void ocean_task_join(*void task);
 extern u32 task_notify_ext(*void task, u32 value, i32 action, *u32 prev_value);
 extern u32 task_notify_take(bool clear_on_exit, u32 timeout);
 extern bool task_notify_clear(*void task);
@@ -122,7 +122,7 @@ func (t Task) SetPriority(prio int) { extern.task_set_priority(t.handle, prio->u
 func (t Task) State() TaskState { return taskStateFrom(extern.task_get_state(t.handle)); }
 func (t Task) Suspend() { extern.task_suspend(t.handle); }
 func (t Task) Resume() { extern.task_resume(t.handle); }
-func (t Task) Join() { extern.task_join(t.handle); }
+func (t Task) Join() { extern.ocean_task_join(t.handle); }
 func (t Task) Notify() bool { return extern.task_notify(t.handle) != 0; }
 func (t Task) NotifyClear() bool { return extern.task_notify_clear(t.handle); }
 

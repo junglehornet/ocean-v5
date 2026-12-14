@@ -5,10 +5,10 @@ extern i32 imu_reset_blocking(u8 port);
 extern i32 imu_set_data_rate(u8 port, u32 rate);
 extern f64 imu_get_rotation(u8 port);
 extern f64 imu_get_heading(u8 port);
-extern ImuQuaternion imu_get_quaternion(u8 port);
-extern ImuEuler imu_get_euler(u8 port);
-extern ImuGyro imu_get_gyro_rate(u8 port);
-extern ImuAccel imu_get_accel(u8 port);
+extern void ocean_imu_get_quaternion(u8 port, *ImuQuaternion out);
+extern void ocean_imu_get_euler(u8 port, *ImuEuler out);
+extern void ocean_imu_get_gyro_rate(u8 port, *ImuGyro out);
+extern void ocean_imu_get_accel(u8 port, *ImuAccel out);
 extern f64 imu_get_pitch(u8 port);
 extern f64 imu_get_roll(u8 port);
 extern f64 imu_get_yaw(u8 port);
@@ -21,7 +21,7 @@ extern i32 imu_tare_rotation(u8 port);
 extern i32 imu_tare_pitch(u8 port);
 extern i32 imu_tare_roll(u8 port);
 extern i32 imu_tare_yaw(u8 port);
-extern i32 imu_set_euler(u8 port, ImuEuler target);
+extern i32 ocean_imu_set_euler(u8 port, *ImuEuler target);
 extern i32 imu_set_heading(u8 port, f64 target);
 extern i32 imu_set_rotation(u8 port, f64 target);
 extern i32 imu_set_pitch(u8 port, f64 target);
@@ -92,16 +92,32 @@ func (s Imu) Rotation() float { return extern.imu_get_rotation(s.port); }
 func (s Imu) Heading() float { return extern.imu_get_heading(s.port); }
 
 // Quaternion returns the sensor's orientation as a quaternion.
-func (s Imu) Quaternion() ImuQuaternion { return extern.imu_get_quaternion(s.port); }
+func (s Imu) Quaternion() ImuQuaternion {
+    out: ImuQuaternion;
+    extern.ocean_imu_get_quaternion(s.port, &out);
+    return out;
+}
 
 // Euler returns the sensor's pitch, roll, and yaw angles in degrees.
-func (s Imu) Euler() ImuEuler { return extern.imu_get_euler(s.port); }
+func (s Imu) Euler() ImuEuler {
+    out: ImuEuler;
+    extern.ocean_imu_get_euler(s.port, &out);
+    return out;
+}
 
 // GyroRate returns the raw gyroscope angular velocity in degrees per second.
-func (s Imu) GyroRate() ImuGyro { return extern.imu_get_gyro_rate(s.port); }
+func (s Imu) GyroRate() ImuGyro {
+    out: ImuGyro;
+    extern.ocean_imu_get_gyro_rate(s.port, &out);
+    return out;
+}
 
 // Accel returns the raw accelerometer reading in g.
-func (s Imu) Accel() ImuAccel { return extern.imu_get_accel(s.port); }
+func (s Imu) Accel() ImuAccel {
+    out: ImuAccel;
+    extern.ocean_imu_get_accel(s.port, &out);
+    return out;
+}
 
 // PhysicalOrientation returns the physical mounting orientation of the sensor.
 func (s Imu) PhysicalOrientation() ImuOrientation {
@@ -120,7 +136,10 @@ func (s Imu) TarePitch() bool { return ok(extern.imu_tare_pitch(s.port)); }
 func (s Imu) TareRoll() bool { return ok(extern.imu_tare_roll(s.port)); }
 func (s Imu) TareYaw() bool { return ok(extern.imu_tare_yaw(s.port)); }
 
-func (s Imu) SetEuler(target ImuEuler) bool { return ok(extern.imu_set_euler(s.port, target)); }
+func (s Imu) SetEuler(target ImuEuler) bool {
+    copy := target;
+    return ok(extern.ocean_imu_set_euler(s.port, &copy));
+}
 
 func (s Imu) SetHeading(degrees float) bool { return ok(extern.imu_set_heading(s.port, degrees)); }
 func (s Imu) SetRotation(degrees float) bool { return ok(extern.imu_set_rotation(s.port, degrees)); }

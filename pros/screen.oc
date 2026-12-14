@@ -21,8 +21,8 @@ extern u32 screen_fill_rect(i16 x0, i16 y0, i16 x1, i16 y1);
 extern u32 screen_draw_circle(i16 x, i16 y, i16 radius);
 extern u32 screen_erase_circle(i16 x, i16 y, i16 radius);
 extern u32 screen_fill_circle(i16 x, i16 y, i16 radius);
-extern u32 screen_print(i32 txt_fmt, i16 line, buffer<const i8> fmt, ...);
-extern u32 screen_print_at(i32 txt_fmt, i16 x, i16 y, buffer<const i8> fmt, ...);
+extern u32 ocean_screen_print(i32 txt_fmt, i16 line, buffer<const i8> text);
+extern u32 ocean_screen_print_at(i32 txt_fmt, i16 x, i16 y, buffer<const i8> text);
 extern TouchStatus screen_touch_status();
 extern u32 screen_touch_callback(TouchCallback cb, i32 event_type);
 
@@ -97,7 +97,14 @@ func (s Screen) ScrollArea(x0, y0, x1, y1, lines int) bool {
 }
 
 func (s Screen) CopyArea(x0, y0, x1, y1 int, pixels []u32, stride int) bool {
-    if (len(pixels) == 0) return false;
+    if (x0 < -32768 || y0 < -32768 || x1 > 32767 || y1 > 32767) return false;
+    if (x1 < x0 || y1 < y0) return false;
+    width := x1 - x0 + 1;
+    height := y1 - y0 + 1;
+    if (stride < width || stride > 2147483647) return false;
+    avail := len(pixels);
+    if (avail < width) return false;
+    if (height > 1 && stride > (avail - width) / (height - 1)) return false;
     return ok(extern.screen_copy_area(x0->i16, y0->i16, x1->i16, y1->i16, pixels.data, stride->i32)->i32);
 }
 
@@ -134,13 +141,13 @@ func (s Screen) FillCircle(x, y, radius int) bool {
 // Print writes text on line (0-based) using format (Medium, Large, MediumCenter, LargeCenter).
 func (s Screen) Print(format TextFormat, line int, text string) bool {
     bytes := cstr(text);
-    return ok(extern.screen_print(format.raw(), line->i16, "%s\0".data, bytes.data)->i32);
+    return ok(extern.ocean_screen_print(format.raw(), line->i16, bytes.data)->i32);
 }
 
 // PrintAt writes text at pixel coordinates (x, y) using format (Small, Medium, Large).
 func (s Screen) PrintAt(format TextFormat, x, y int, text string) bool {
     bytes := cstr(text);
-    return ok(extern.screen_print_at(format.raw(), x->i16, y->i16, "%s\0".data, bytes.data)->i32);
+    return ok(extern.ocean_screen_print_at(format.raw(), x->i16, y->i16, bytes.data)->i32);
 }
 
 // Touch returns the current touchscreen status.
@@ -148,5 +155,6 @@ func (s Screen) Touch() TouchStatus { return extern.screen_touch_status(); }
 
 // RegisterTouchCallback registers a C callback for the given touch event type.
 func (s Screen) RegisterTouchCallback(cb TouchCallback, event TouchEvent) bool {
+    if (event == TouchEvent.Error) return false;
     return ok(extern.screen_touch_callback(cb, event.raw())->i32);
 }

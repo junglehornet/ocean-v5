@@ -79,13 +79,14 @@ func (l Link) Transmit(data []u8) int {
     return extern.link_transmit(l.port, data.data -> (*void), len(data)->u16)->i32->int;
 }
 
-// Receive reads a packeted message of up to maxBytes.
-func (l Link) Receive(maxBytes int) []u8 {
-    if (maxBytes <= 0) return {};
-    buf := [maxBytes]u8;
-    n := extern.link_receive(l.port, buf.data -> (*void), maxBytes->u16)->i32->int;
-    if (n <= 0 || IsErr(n)) return {};
-    if (n > maxBytes) n = maxBytes;
+// ReceiveExact reads a packeted message of exactly size bytes (1-65535).
+// PROS requires size to equal the queued packet's payload length; a size
+// mismatch flushes and discards the receive buffer and returns empty.
+func (l Link) ReceiveExact(size int) []u8 {
+    if (size <= 0 || size > 65535) return {};
+    buf := [size]u8;
+    n := extern.link_receive(l.port, buf.data -> (*void), size->u16)->i32->int;
+    if (n != size || IsErr(n)) return {};
     out: []u8;
     for (i := 0; i < n; i++) { out.append(buf[i]); }
     return out;
