@@ -17,8 +17,8 @@
 
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
-#include <stdlib.h>
 
 #include "pros/error.h"
 #include "pros/gps.h"
@@ -91,6 +91,8 @@ void ocean_gps_get_accel(uint8_t port, gps_accel_s_t* out) {
 
 // ---- RTOS task_join shim --------------------------------------------------
 
+#define OCEAN_TASK_SNAPSHOT_CAP 256
+
 struct ocean_task_status {
     task_t xHandle;
     const char* pcTaskName;
@@ -103,50 +105,39 @@ struct ocean_task_status {
     uint16_t usStackHighWaterMark;
 };
 
+static struct ocean_task_status ocean_task_snapshot_buf[OCEAN_TASK_SNAPSHOT_CAP];
+
+extern void rtos_suspend_all(void);
+extern int32_t rtos_resume_all(void);
 extern uint32_t uxTaskGetSystemState(struct ocean_task_status* const pxTaskStatusArray,
                                      const uint32_t uxArraySize,
                                      uint32_t* const pulTotalRunTime);
 
-// Snapshot live tasks via uxTaskGetSystemState without dereferencing `task`.
-// Returns 1 if `task` is alive, 0 if deleted/absent, or -1 if the snapshot
-// could not be taken and should be retried.
+// Snapshot live tasks into a static BSS buffer while the scheduler is
+// suspended, avoiding both per-call heap allocations and dereferencing
+// potentially freed task handles.
+// Returns 1 if `task` is alive, 0 if deleted/absent, or -1 if the system
+// currently exceeds OCEAN_TASK_SNAPSHOT_CAP tasks.
 static int ocean_find_live_task(task_t task, bool match_id, uint32_t expected_id, uint32_t* out_id) {
-    struct ocean_task_status stack_buf[24];
-    for (int attempt = 0; attempt < 4; attempt++) {
-        uint32_t needed = task_get_count() + (4u << attempt);
-        struct ocean_task_status* buf = stack_buf;
-        uint32_t cap = 24;
-        if (needed > cap) {
-            buf = (struct ocean_task_status*)malloc((size_t)needed * sizeof(struct ocean_task_status));
-            if (!buf) {
-                return -1;
-            }
-            cap = needed;
-        }
-        uint32_t n = uxTaskGetSystemState(buf, cap, NULL);
-        int found = -1;
-        if (n > 0) {
-            found = 0;
-            for (uint32_t i = 0; i < n; i++) {
-                if (buf[i].xHandle == task &&
-                    buf[i].eCurrentState != E_TASK_STATE_DELETED &&
-                    (!match_id || buf[i].xTaskNumber == expected_id)) {
-                    if (out_id) {
-                        *out_id = buf[i].xTaskNumber;
-                    }
-                    found = 1;
-                    break;
+    int found = -1;
+    rtos_suspend_all();
+    uint32_t n = uxTaskGetSystemState(ocean_task_snapshot_buf, OCEAN_TASK_SNAPSHOT_CAP, NULL);
+    if (n > 0) {
+        found = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            if (ocean_task_snapshot_buf[i].xHandle == task &&
+                ocean_task_snapshot_buf[i].eCurrentState != E_TASK_STATE_DELETED &&
+                (!match_id || ocean_task_snapshot_buf[i].xTaskNumber == expected_id)) {
+                if (out_id) {
+                    *out_id = ocean_task_snapshot_buf[i].xTaskNumber;
                 }
+                found = 1;
+                break;
             }
-        }
-        if (buf != stack_buf) {
-            free(buf);
-        }
-        if (found >= 0) {
-            return found;
         }
     }
-    return -1;
+    (void)rtos_resume_all();
+    return found;
 }
 
 void ocean_task_join(task_t task) {
