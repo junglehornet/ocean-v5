@@ -96,7 +96,6 @@ extern void task_notify_when_deleting(task_t target_task, task_t task_to_notify,
 
 struct ocean_join_ctx {
     task_t target;
-    task_t caller;
     volatile int finished;
     volatile int refs;
 };
@@ -109,33 +108,15 @@ static void ocean_join_ctx_release(struct ocean_join_ctx* ctx) {
 
 static void ocean_join_waiter(void* arg) {
     struct ocean_join_ctx* ctx = (struct ocean_join_ctx*)arg;
-    task_notify_when_deleting(ctx->target, NULL, 1u, E_NOTIFY_ACTION_BITS);
-    task_notify_when_deleting(ctx->caller, NULL, 2u, E_NOTIFY_ACTION_BITS);
-    bool caller_deleted = false;
+    task_notify_when_deleting(ctx->target, NULL, 1u, E_NOTIFY_ACTION_INCR);
     for (;;) {
-        task_state_e_t caller_st = task_get_state(ctx->caller);
-        if (caller_st == E_TASK_STATE_DELETED || caller_st == E_TASK_STATE_INVALID) {
-            caller_deleted = true;
+        if (task_notify_take(true, 20) != 0) {
             break;
         }
         task_state_e_t target_st = task_get_state(ctx->target);
         if (target_st == E_TASK_STATE_DELETED || target_st == E_TASK_STATE_INVALID) {
             break;
         }
-        uint32_t notif = task_notify_take(true, 20);
-        if ((notif & 2u) != 0) {
-            caller_deleted = true;
-            break;
-        }
-        if ((notif & 1u) != 0) {
-            break;
-        }
-    }
-    if (caller_deleted) {
-        // Caller was deleted before finished was published, so it will never
-        // exit its wait loop or release its reference.
-        free(ctx);
-        return;
     }
     __atomic_store_n(&ctx->finished, 1, __ATOMIC_RELEASE);
     ocean_join_ctx_release(ctx);
@@ -162,7 +143,6 @@ void ocean_task_join(task_t task) {
         return;
     }
     ctx->target = task;
-    ctx->caller = caller;
     ctx->finished = 0;
     ctx->refs = 2;
     uint32_t prio = task_get_priority(NULL);
