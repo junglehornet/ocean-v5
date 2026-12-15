@@ -262,7 +262,7 @@ Unless a description says otherwise:
   `pros.ErrFloat`.
 - **Smart ports** are `1`–`21`. **ADI ports** are `1`–`8`, `'a'`–`'h'` or `'A'`–`'H'`.
 - Device structs only store a port number or handle, so they're cheap to copy and pass
-  by value. The exceptions are `MotorGroup`, `AdiDigitalOut`/`Pneumatic` and `Timer`:
+  by value. The exceptions are `MotorGroup`, `AdiDigitalOut`/`Pneumatic`, `AdiLed` and `Timer`:
   their methods have pointer receivers. Keep those in a variable or field and call
   methods on it, not on a copy.
 
@@ -280,14 +280,32 @@ pos := arm.Position();
 if (pros.IsErrFloat(pos)) { /* motor unplugged or wrong port */ }
 ```
 
-### Timing (`rtos.oc`)
+### Timing, tasks, and synchronization (`rtos.oc`)
 
-| Function | Description |
+#### Constants and types
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `TaskFn` | `extern func(*void) void` | C task entry point (`extern func myTask(param *void)`). |
+| `TaskPriorityMax` / `Min` / `Default` | `const int` | `16`, `1`, `8`. |
+| `TaskStackDepthDefault` / `Min` | `const int` | `0x2000`, `0x200` (words). |
+| `TimeoutMax` | `const u32` | `0xFFFFFFFF` (wait indefinitely). |
+
+#### Enums
+
+| Enum | Variants |
 | --- | --- |
-| `Millis() int` | Milliseconds since PROS started. |
-| `Micros() int` | Microseconds since PROS started. |
-| `Delay(ms int)` | Block the current task for `ms` milliseconds (lets other tasks run). |
-| `NewTimer() Timer` | A `Timer` that starts now. |
+| `TaskState` | `Running`, `Ready`, `Blocked`, `Suspended`, `Deleted`, `Invalid` |
+| `NotifyAction` | `None`, `Bits`, `Incr`, `Overwrite`, `NoOverwrite` |
+
+#### Timing functions
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `Millis()` | `int` | Milliseconds since PROS started. |
+| `Micros()` | `int` | Microseconds since PROS started. |
+| `Delay(ms int)` | — | Block the current task for `ms` milliseconds (lets other tasks run). |
+| `NewTimer()` | `Timer` | A `Timer` that starts now. |
 
 #### `Timer`
 
@@ -305,6 +323,46 @@ for (;;) {
     timer.Wait(10);   // 100 Hz
 }
 ```
+
+#### `Task`
+
+> Remember that Ocean code itself may only run in one PROS task (see [Why the build is set up this way](#why-the-build-is-set-up-this-way)).
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `CreateTask(fn TaskFn, param *void, name string)` | `Task` | Start a new task with default priority and stack depth. |
+| `CreateTaskWith(fn TaskFn, param *void, prio, stackDepth int, name string)` | `Task` | Start a new task with explicit priority and stack depth (words). |
+| `CurrentTask()` | `Task` | Handle to the currently running task. |
+| `TaskByName(name string)` | `Task` | Look up a task by name; check `IsValid()`. |
+| `TaskCount()` | `int` | Number of tasks managed by the kernel. |
+| `TaskNotifyTake(clearOnExit bool, timeout u32)` | `u32` | Wait for the calling task's notification value to become nonzero. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `IsValid()` | `bool` | Handle is non-null. |
+| `Delete()` | — | Delete the task. |
+| `Priority()` / `SetPriority(prio int)` | `int` / — | Read or change task priority. |
+| `State()` | `TaskState` | Current FreeRTOS task state. |
+| `Suspend()` / `Resume()` | — | Suspend or resume the task. |
+| `Join()` | — | Wait until the task finishes (routed through `ocean_task_join`, so unrelated caller notifications do not complete it early). |
+| `Name()` | `string` | Task name. |
+| `Notify()` | `bool` | Increment the task's notification value. |
+| `NotifyExt(value u32, action NotifyAction)` | `(u32, u32)` | Send a notification action; returns `(status, previousValue)`. |
+| `NotifyClear()` | `bool` | Clear the task's pending notification state. |
+
+#### `Mutex` and `RecursiveMutex`
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `NewMutex()` | `Mutex` | Create a FreeRTOS mutex. |
+| `NewRecursiveMutex()` | `RecursiveMutex` | Create a recursive FreeRTOS mutex. |
+
+| Method (both types) | Returns | Description |
+| --- | --- | --- |
+| `IsValid()` | `bool` | Handle is non-null. |
+| `Take(timeout u32)` | `bool` | Lock the mutex, waiting up to `timeout` ms (`TimeoutMax` for forever). |
+| `Give()` | `bool` | Unlock the mutex. |
+| `Delete()` | — | Delete the mutex. |
 
 ### Motors (`motor.oc`)
 
@@ -453,6 +511,18 @@ master.SetText(0, 0, "Auton: left");
 
 ### Inertial sensor (`imu.oc`)
 
+#### Structs and enums
+
+On failure, all `f64` fields in IMU structs are `ErrFloat`.
+
+| Type | Fields / Variants | Description |
+| --- | --- | --- |
+| `ImuQuaternion` | `X, Y, Z, W f64` | Unit quaternion (`quaternion_s_t`). |
+| `ImuEuler` | `Pitch, Roll, Yaw f64` | Euler angles in degrees (`euler_s_t`). |
+| `ImuGyro` | `X, Y, Z f64` | Angular velocity in degrees/s (`imu_gyro_s_t`). |
+| `ImuAccel` | `X, Y, Z f64` | Acceleration in g (`imu_accel_s_t`). |
+| `ImuOrientation` | `ZUp`, `ZDown`, `XUp`, `XDown`, `YUp`, `YDown`, `Error` | Physical mounting orientation (`imu_orientation_e_t`). |
+
 | Function | Description |
 | --- | --- |
 | `NewImu(port int) Imu` | The IMU on `port`. Doesn't start calibration. |
@@ -467,10 +537,16 @@ master.SetText(0, 0, "Auton: left");
 | `SetDataRate(ms int)` | `bool` | Sample period. Minimum 5 ms, in multiples of 5. |
 | `Rotation()` | `float` | Total rotation in degrees, unbounded, clockwise positive. |
 | `Heading()` | `float` | Rotation wrapped to `[0, 360)`. |
+| `Quaternion()` | `ImuQuaternion` | Orientation as a unit quaternion. |
+| `Euler()` | `ImuEuler` | Pitch, roll, and yaw in degrees. |
+| `GyroRate()` | `ImuGyro` | Raw gyroscope angular velocity in degrees/s. |
+| `Accel()` | `ImuAccel` | Raw accelerometer reading in g. |
+| `PhysicalOrientation()` | `ImuOrientation` | Physical mounting orientation. |
 | `Pitch()` / `Roll()` / `Yaw()` | `float` | Euler angles in degrees. |
 | `Tare()` | `bool` | Zero heading, rotation, pitch, roll and yaw. |
 | `TareEuler()` | `bool` | Zero pitch, roll and yaw. |
 | `TareHeading()` / `TareRotation()` / `TarePitch()` / `TareRoll()` / `TareYaw()` | `bool` | Zero one value. |
+| `SetEuler(target ImuEuler)` | `bool` | Set pitch, roll and yaw simultaneously. |
 | `SetHeading(degrees float)` / `SetRotation(…)` / `SetPitch(…)` / `SetRoll(…)` / `SetYaw(…)` | `bool` | Make one value read `degrees`. |
 
 ```ocean
@@ -518,6 +594,13 @@ imu.SetHeading(90.0);   // robot starts facing 90°
 
 #### `Optical`
 
+| Type | Fields / Variants | Description |
+| --- | --- | --- |
+| `OpticalDirection` | `NoGesture`, `Up`, `Down`, `Right`, `Left`, `Error` | Detected gesture direction (`optical_direction_e_t`). |
+| `OpticalRgb` | `Red, Green, Blue, Brightness f64` | Processed RGB and brightness (`optical_rgb_s_t`). |
+| `OpticalRaw` | `Clear, Red, Green, Blue u32` | Raw unprocessed RGBC channels (`optical_raw_s_t`). |
+| `OpticalGesture` | `Up, Down, Left, Right, Type, Pad u8; Count u16; Time u32` | Raw gesture detection data (`optical_gesture_s_t`). |
+
 | Function | Description |
 | --- | --- |
 | `NewOptical(port int) Optical` | The optical sensor on `port`. |
@@ -530,6 +613,10 @@ imu.SetHeading(90.0);   // robot starts facing 90°
 | `Brightness()` | `float` | `0`–`1`. |
 | `Proximity()` | `int` | `0` (far) to `255` (close). |
 | `SetLed(percent int)` / `Led()` | `bool` / `int` | White LED brightness, `0`–`100`. |
+| `Rgb()` | `OpticalRgb` | Processed RGB and brightness values. |
+| `Raw()` | `OpticalRaw` | Raw unprocessed RGBC channel values. |
+| `Gesture()` | `OpticalDirection` | Most recent detected gesture direction. |
+| `GestureRaw()` | `OpticalGesture` | Most recent raw gesture data. |
 | `EnableGesture()` / `DisableGesture()` | `bool` | Turn gesture detection on or off. Read gestures with `Gesture()` and `GestureRaw()`. |
 | `SetIntegrationTime(ms float)` / `IntegrationTime()` | `bool` / `float` | Sample time, `3`–`712` ms. |
 
@@ -539,10 +626,33 @@ optical.SetLed(100);
 isRed := optical.Hue() < 20 || optical.Hue() > 340;
 ```
 
-### Three-wire (ADI) ports (`adi.oc`)
+### Three-wire (ADI) ports and 3-Wire Expander (`adi.oc`)
 
 Constructors configure the port's mode, so create each ADI device once, during
-`initialize`.
+`initialize`. Every device also has a `NewExt*` constructor whose first parameter
+is the 3-Wire Expander's smart port (`1`–`21`); `InternalAdiPort` (`22`) is the
+brain's built-in ADI port ID.
+
+#### Enums
+
+| Enum | Variants |
+| --- | --- |
+| `AdiPortConfig` | `AnalogIn`, `AnalogOut`, `DigitalIn`, `DigitalOut`, `LegacyGyro`, `LegacyServo`, `LegacyPwm`, `LegacyEncoder`, `LegacyUltrasonic`, `Undefined`, `Error` |
+| `AdiPotentiometerType` | `Edr` (0–250°), `V2` (0–333°) |
+
+#### `AdiPort`
+
+Raw access to any ADI port on the brain or an expander.
+
+| Function | Description |
+| --- | --- |
+| `NewAdiPort(port int) AdiPort` | Raw ADI port handle on the brain. |
+| `NewExtAdiPort(expanderPort, port int) AdiPort` | Raw ADI port handle on a 3-Wire Expander. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `Config()` / `SetConfig(config AdiPortConfig)` | `AdiPortConfig` / `bool` | Read or set port mode. |
+| `Value()` / `SetValue(value int)` | `int` / `bool` | Read or write raw port value. |
 
 #### `AdiDigitalOut` and `Pneumatic`
 
@@ -553,7 +663,9 @@ receivers.
 | Function | Description |
 | --- | --- |
 | `NewAdiDigitalOut(port int, initial bool) AdiDigitalOut` | Configure `port` as an output and write `initial`. |
+| `NewExtAdiDigitalOut(expanderPort, port int, initial bool) AdiDigitalOut` | Same on a 3-Wire Expander. |
 | `NewPneumatic(port int, extended bool) Pneumatic` | Same, using solenoid naming. |
+| `NewExtPneumatic(expanderPort, port int, extended bool) Pneumatic` | Same on a 3-Wire Expander. |
 
 | Method | Returns | Description |
 | --- | --- | --- |
@@ -568,6 +680,7 @@ A digital input, such as a bumper or limit switch.
 | Function | Description |
 | --- | --- |
 | `NewAdiDigitalIn(port int) AdiDigitalIn` | Configure `port` as a digital input. |
+| `NewExtAdiDigitalIn(expanderPort, port int) AdiDigitalIn` | Same on a 3-Wire Expander. |
 
 | Method | Returns | Description |
 | --- | --- | --- |
@@ -581,6 +694,7 @@ An analog input, such as a potentiometer, line sensor or light sensor.
 | Function | Description |
 | --- | --- |
 | `NewAdiAnalogIn(port int) AdiAnalogIn` | Configure `port` as an analog input. |
+| `NewExtAdiAnalogIn(expanderPort, port int) AdiAnalogIn` | Same on a 3-Wire Expander. |
 
 | Method | Returns | Description |
 | --- | --- | --- |
@@ -596,6 +710,7 @@ A legacy 393 motor (through a Motor Controller 29) or a servo.
 | Function | Description |
 | --- | --- |
 | `NewAdiMotor(port int) AdiMotor` | Configure `port` for PWM output. |
+| `NewExtAdiMotor(expanderPort, port int) AdiMotor` | Same on a 3-Wire Expander. |
 
 | Method | Returns | Description |
 | --- | --- | --- |
@@ -610,6 +725,7 @@ A legacy quadrature encoder.
 | Function | Description |
 | --- | --- |
 | `NewAdiEncoder(top, bottom int, reversed bool) AdiEncoder` | Encoder on two adjacent ports. `top` must be an odd port (`A`, `C`, `E`, `G`). |
+| `NewExtAdiEncoder(expanderPort, top, bottom int, reversed bool) AdiEncoder` | Same on a 3-Wire Expander. |
 
 | Method | Returns | Description |
 | --- | --- | --- |
@@ -624,11 +740,58 @@ A legacy ultrasonic rangefinder.
 | Function | Description |
 | --- | --- |
 | `NewAdiUltrasonic(ping, echo int) AdiUltrasonic` | `ping` (the output) must be an odd port; `echo` is the port after it. |
+| `NewExtAdiUltrasonic(expanderPort, ping, echo int) AdiUltrasonic` | Same on a 3-Wire Expander. |
 
 | Method | Returns | Description |
 | --- | --- | --- |
 | `Get()` | `int` | Distance in cm. `0` when nothing is in range. |
 | `Shutdown()` | `bool` | Release both ports. |
+
+#### `AdiGyro`
+
+A legacy yaw-rate gyroscope.
+
+| Function | Description |
+| --- | --- |
+| `NewAdiGyro(port int, multiplier float) AdiGyro` | Initialize a gyro (starts a ~1300 ms calibration if not yet configured). |
+| `NewExtAdiGyro(expanderPort, port int, multiplier float) AdiGyro` | Same on a 3-Wire Expander. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `Get()` | `float` | Angle in tenths of a degree (`3600` per revolution when `multiplier == 1`). |
+| `Reset()` | `bool` | Zero the heading. |
+| `Shutdown()` | `bool` | Release the port. |
+
+#### `AdiPotentiometer`
+
+A legacy VEX EDR or V2 potentiometer.
+
+| Function | Description |
+| --- | --- |
+| `NewAdiPotentiometer(port int, potType AdiPotentiometerType) AdiPotentiometer` | Initialize a potentiometer (`Edr` or `V2`). |
+| `NewExtAdiPotentiometer(expanderPort, port int, potType AdiPotentiometerType) AdiPotentiometer` | Same on a 3-Wire Expander. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `Angle()` | `float` | Angle in degrees (`0`–`250` for EDR, `0`–`333` for V2). |
+
+#### `AdiLed`
+
+Drives a WS2812B addressable LED strip. Methods take pointer receivers (`*AdiLed`).
+
+| Function | Description |
+| --- | --- |
+| `NewAdiLed(port, length int) AdiLed` | Initialize an LED strip of `length` pixels. |
+| `NewExtAdiLed(expanderPort, port, length int) AdiLed` | Same on a 3-Wire Expander. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `(l *AdiLed) Len()` | `int` | Number of pixels. |
+| `(l *AdiLed) Update()` | `bool` | Send the current pixel buffer to the strip. |
+| `(l *AdiLed) SetAll(color u32)` | `bool` | Fill all pixels with `0x00RRGGBB` and update. |
+| `(l *AdiLed) SetPixel(index int, color u32)` | `bool` | Set pixel `index` (0-based) and update. |
+| `(l *AdiLed) ClearAll()` | `bool` | Turn off all pixels. |
+| `(l *AdiLed) ClearPixel(index int)` | `bool` | Turn off pixel `index` (0-based). |
 
 ```ocean
 clamp := pros.NewPneumatic('A', false);
@@ -665,10 +828,22 @@ lcd: pros.Lcd;
 | `IsAutonomous()` | `bool` | In the autonomous period. |
 | `IsConnected()` | `bool` | Connected to a competition switch or field control. |
 
+#### microSD card
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `UsdInstalled()` | `bool` | Report whether a microSD card is inserted in the V5 brain. |
+| `UsdListFiles(path string, maxBytes int)` | `string` | Newline-separated directory listing on the microSD card (use `"/"` for root, without `"/usd/"`). Returns `""` on failure. |
+
 #### `Lcd`
 
 The PROS legacy LCD emulator (llemu) on the brain screen. It needs the `liblvgl`
 template in the PROS project.
+
+| Type | Definition | Description |
+| --- | --- | --- |
+| `LcdCallback` | `extern func() void` | C callback for LLEMU button presses (`&extern.myHandler`). |
+| `LcdTextAlign` | `Left`, `Center`, `Right` | Horizontal text alignment for LLEMU lines. |
 
 | Method | Returns | Description |
 | --- | --- | --- |
@@ -676,8 +851,12 @@ template in the PROS project.
 | `IsInitialized()` | `bool` | Emulator is running. |
 | `Shutdown()` | `bool` | Stop the emulator. |
 | `SetText(line int, text string)` | `bool` | Write `text` on line `0`–`7`. |
+| `SetTextAlign(alignment LcdTextAlign)` | — | Set horizontal text alignment. |
 | `ClearLine(line int)` | `bool` | Clear one line. |
 | `Clear()` | `bool` | Clear all lines. |
+| `ReadButtons()` | `int` | 3-bit button mask (`4` left, `2` center, `1` right). |
+| `LeftPressed()` / `CenterPressed()` / `RightPressed()` | `bool` | Whether each LLEMU button is pressed. |
+| `RegisterLeftCallback(cb LcdCallback)` / `RegisterCenterCallback(cb)` / `RegisterRightCallback(cb)` | `bool` | Register a C callback for each LLEMU button. |
 
 ```ocean
 lcd: pros.Lcd;
@@ -688,27 +867,359 @@ if (battery.Capacity() < 30) lcd.SetText(0, "Battery LOW");
 ```
 
 
-### Additional PROS 4 APIs
+### GPS sensor (`gps.oc`)
 
-- **IMU struct readings (`imu.oc`)**: `Quaternion() ImuQuaternion`, `Euler() ImuEuler`, `GyroRate() ImuGyro`, `Accel() ImuAccel`, `SetEuler(ImuEuler) bool`, `PhysicalOrientation() ImuOrientation`.
-- **Optical struct readings (`sensors.oc`)**: `Rgb() OpticalRgb`, `Raw() OpticalRaw`, `Gesture() OpticalDirection`, `GestureRaw() OpticalGesture`.
-- **Device inspection (`device.oc`)**: `PluggedType(port int) DeviceType`.
-- **Colors (`colors.oc`)**: `Rgb(r, g, b int) u32`, `ColorR`/`ColorG`/`ColorB`, and `Color*` constants (e.g. `ColorRed`, `ColorDodgerBlue`).
-- **SD card & full LCD (`brain.oc`)**: `UsdInstalled() bool`, `UsdListFiles(path string, maxBytes int) string`; `Lcd.SetTextAlign(LcdTextAlign)`, `Lcd.ReadButtons()`, `Lcd.LeftPressed()`/`CenterPressed()`/`RightPressed()`, `Lcd.RegisterLeftCallback(LcdCallback)`/`Center`/`Right`.
-- **GPS (`gps.oc`)**: `NewGps`, `NewGpsWith`, `InitializeFull`, `SetOffset`, `Offset() GpsPosition`, `SetPosition`, `SetDataRate`, `Error`, `Status() GpsStatus`, `Position() GpsPosition`, `PositionX`/`Y`, `Orientation() GpsOrientation`, `Pitch`/`Roll`/`Yaw`, `Heading`, `HeadingRaw`, `GyroRate() GpsGyro`, `Accel() GpsAccel`.
-- **Vision (`vision.oc`)**: `NewVision`, `VisionSignatureFromUtility`, `CreateColorCode`, `GetBySize`/`GetBySig`/`GetByCode` returning `VisionObject`, `ReadBySize`/`ReadBySig`/`ReadByCode`, `ObjectCount`, `Signature`/`SetSignature`, `Exposure`/`SetExposure`, `WhiteBalance`/`SetWhiteBalance`, `SetAutoWhiteBalance`, `SetLed`/`ClearLed`, `SetZeroPoint`, `SetWifiMode`.
-- **AI Vision (`ai_vision.oc`)**: `NewAiVision`, `Reset`, `EnableDetectionTypes`/`DisableDetectionTypes`/`SetEnabledDetectionTypes`, `SetTagFamily`/`SetTagFamilyOverride`, `SetColor`/`Color`, `SetCode`/`Code`, `ObjectCount`, `Object`/`Objects` returning `AiVisionObject` (tagged union of `Color`, `Tag`, `Element`), `ClassNameCount`/`ClassName`, `StartAwb`, `SetUsbBoundingBoxOverlay`, `Temperature`.
-- **VEXlink (`link.oc`)**: `NewLink`, `NewLinkOverride`, `Connected`, `RawReceivableSize`, `RawTransmittableSize`, `TransmitRaw`/`ReceiveRaw`, `Transmit`/`ReceiveExact`, `ClearReceiveBuf`.
-- **Generic Serial (`serial.oc`)**: `NewSerial`, `NewSerialRaw`, `Enable`, `SetBaudrate`, `Flush`, `ReadAvail`, `WriteFree`, `PeekByte`, `ReadByte`, `Read`, `WriteByte`, `Write`, `WriteString`.
-- **ADI & 3-Wire Expander (`adi.oc`)**: `AdiPort`, `AdiGyro`, `AdiPotentiometer` (`AdiPotentiometerType.Edr`/`V2`), `AdiLed` (WS2812B strips), and `NewExt*` constructors for all ADI devices on a 3-Wire Expander smart port (`1`–`21`).
-- **RTOS Tasks & Mutexes (`rtos.oc`)**: `CreateTask`/`CreateTaskWith` (taking `TaskFn = extern func(*void) void`), `CurrentTask`, `TaskByName`, `TaskCount`, `TaskNotifyTake`, `Task` methods (`Delete`, `Priority`, `SetPriority`, `State`, `Suspend`, `Resume`, `Name`, `Notify`, `NotifyExt`, `NotifyClear`, `Join`), `Mutex`, and `RecursiveMutex`.
-- **Brain Screen direct graphics & touch (`screen.oc`)**: `Screen` (`SetPen`, `SetEraser`, `Pen`, `Eraser`, `Erase`, `Scroll`, `ScrollArea`, `CopyArea`, `DrawPixel`/`ErasePixel`, `DrawLine`/`EraseLine`, `DrawRect`/`EraseRect`/`FillRect`, `DrawCircle`/`EraseCircle`/`FillCircle`, `Print`, `PrintAt`, `Touch() TouchStatus`, `RegisterTouchCallback(TouchCallback, TouchEvent)`).
+On failure, all `f64` fields in GPS structs are `ErrFloat`.
+
+| Type | Fields | Description |
+| --- | --- | --- |
+| `GpsPosition` | `X, Y f64` | Field coordinates or mounting offset in meters (`gps_position_s_t`). |
+| `GpsStatus` | `X, Y, Pitch, Roll, Yaw f64` | Combined position (m) and orientation (deg) (`gps_status_s_t`). |
+| `GpsOrientation` | `Pitch, Roll, Yaw f64` | Orientation in degrees (`gps_orientation_s_t`). |
+| `GpsGyro` | `X, Y, Z f64` | Angular velocity in degrees/s (`gps_gyro_s_t`). |
+| `GpsAccel` | `X, Y, Z f64` | Acceleration in g (`gps_accel_s_t`). |
+
+| Function | Description |
+| --- | --- |
+| `NewGps(port int) Gps` | The GPS sensor on smart port `1`–`21`. |
+| `NewGpsWith(port int, xInitial, yInitial, headingInitial, xOffset, yOffset float) Gps` | `NewGps`, then calls `InitializeFull`. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `Port()` | `int` | Smart port. |
+| `InitializeFull(xInitial, yInitial, headingInitial, xOffset, yOffset float)` | `bool` | Set initial field pose (m, deg) and sensor offset from turning center (m). |
+| `SetOffset(xOffset, yOffset float)` / `Offset()` | `bool` / `GpsPosition` | Set or read sensor mounting offset in meters. |
+| `SetPosition(xInitial, yInitial, headingInitial float)` | `bool` | Set initial field coordinates (m) and heading (deg). |
+| `SetDataRate(ms int)` | `bool` | Refresh period in ms (minimum 5). |
+| `Error()` | `float` | Estimated RMS position error in meters. |
+| `Status()` | `GpsStatus` | Combined position and orientation. |
+| `Position()` | `GpsPosition` | X and Y field coordinates in meters. |
+| `PositionX()` / `PositionY()` | `float` | Individual X or Y coordinate in meters. |
+| `Orientation()` | `GpsOrientation` | Pitch, roll, and yaw in degrees. |
+| `Pitch()` / `Roll()` / `Yaw()` | `float` | Individual orientation angles in degrees. |
+| `Heading()` / `HeadingRaw()` | `float` | Heading in `[0, 360)` or unbounded degrees clockwise from north. |
+| `GyroRate()` | `GpsGyro` | Raw gyroscope angular velocity in degrees/s. |
+| `GyroRateX()` / `GyroRateY()` / `GyroRateZ()` | `float` | Individual gyroscope axis in degrees/s. |
+| `Accel()` | `GpsAccel` | Raw accelerometer reading in g. |
+| `AccelX()` / `AccelY()` / `AccelZ()` | `float` | Individual accelerometer axis in g. |
+
+### Vision sensor (`vision.oc`)
+
+#### Constants, types, and helpers
+
+| Name | Type / Definition | Description |
+| --- | --- | --- |
+| `VisionFovWidth` / `VisionFovHeight` | `const int` | `316`, `212` pixels. |
+| `VisionObjectErrSig` | `const u16` | `255` (sentinel signature on error). |
+| `VisionColorCode` | `type = u16` | Color code combining 2–5 signature IDs. |
+| `VisionObjectType` | `Normal`, `ColorCode`, `Line` | Detected object kind (`vision_object_type_e_t`). |
+| `VisionZero` | `TopLeft`, `Center` | Coordinate origin (`vision_zero_e_t`). |
+| `VisionSignature` | `Id u8; Range f32; UMin, UMax, UMean, VMin, VMax, VMean i32; Rgb, Type u32` | Color signature (`vision_signature_s_t`). |
+| `VisionObject` | `Signature u16; Type u8; LeftCoord, TopCoord, Width, Height i16; Angle u16; XMiddleCoord, YMiddleCoord i16` | Detected object (`vision_object_s_t`). Methods: `ObjectType() VisionObjectType`, `IsError() bool`. |
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `NewVision(port int)` | `Vision` | Vision sensor on smart port `1`–`21`. |
+| `VisionSignatureFromUtility(id, uMin, uMax, uMean, vMin, vMax, vMean int, rangeVal float, kind int)` | `VisionSignature` | Construct a signature from Vision Utility parameters. |
+| `PrintVisionSignature(sig VisionSignature)` | `bool` | Print a signature as a C initializer list to stdout. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `Port()` | `int` | Smart port. |
+| `ObjectCount()` | `int` | Number of objects currently detected. |
+| `GetBySize(sizeId int)` | `VisionObject` | `sizeId`-th largest detected object (`0` = largest). |
+| `GetBySig(sizeId, sigId int)` | `VisionObject` | `sizeId`-th largest object matching signature `sigId` (`1`–`7`). |
+| `GetByCode(sizeId int, code VisionColorCode)` | `VisionObject` | `sizeId`-th largest object matching `code`. |
+| `ReadBySize(sizeId, count int)` | `[]VisionObject` | Read up to `count` (capped at 255) objects starting at `sizeId`. |
+| `ReadBySig(sizeId, sigId, count int)` | `[]VisionObject` | Read up to `count` (capped at 255) objects matching `sigId` starting at zero-based match offset `sizeId`. |
+| `ReadByCode(sizeId int, code VisionColorCode, count int)` | `[]VisionObject` | Read up to `count` (capped at 255) objects matching `code` starting at zero-based match offset `sizeId`. |
+| `CreateColorCode(sig1, sig2, sig3, sig4, sig5 int)` | `VisionColorCode` | Combine 2–5 signature IDs (pass `0` for unused slots). |
+| `Signature(signatureId int)` / `SetSignature(signatureId int, sig VisionSignature)` | `VisionSignature` / `bool` | Read or store a color signature (`1`–`7`). |
+| `Exposure()` / `SetExposure(percent int)` | `int` / `bool` | Read or set exposure (`0`–`150`). |
+| `WhiteBalance()` / `SetWhiteBalance(rgb u32)` | `int` / `bool` | Read or set manual white balance RGB. |
+| `SetAutoWhiteBalance(enabled bool)` | `bool` | Enable or disable automatic white balance. |
+| `SetLed(rgb u32)` / `ClearLed()` | `bool` | Override the sensor LED color or restore automatic mode. |
+| `SetZeroPoint(zero VisionZero)` | `bool` | Set coordinate origin (`TopLeft` or `Center`). |
+| `SetWifiMode(enabled bool)` | `bool` | Enable or disable sensor Wi-Fi mode. |
+
+### AI Vision sensor (`ai_vision.oc`)
+
+#### Constants, enums, and structs
+
+| Name | Type / Fields | Description |
+| --- | --- | --- |
+| `AiVisionMaxObjectCount` / `AiVisionMaxClassnameCount` | `const int` | `24`, `20`. |
+| `AiVisionModeTags` / `Colors` / `Objects` / `ColorMerge` / `All` | `const u8` | Detection mode bit flags (`1`, `2`, `4`, `16`, `7`). |
+| `AiVisionDetectedColor` / `Code` / `Object` / `Tag` | `const u8` | `AiVisionObject.Type` tags (`1`, `2`, `4`, `8`). |
+| `AiVisionTagFamily` | `Circle21h7`, `Tag16h5`, `Tag25h9`, `Tag61h11` | AprilTag family (`aivision_tag_family_e_t`). |
+| `AiVisionColor` | `Id, Red, Green, Blue u8; HueRange, SaturationRange f32` | Color signature (`aivision_color_s_t`). |
+| `AiVisionCode` | `Id, Length u8; C1, C2, C3, C4, C5 i16` | Color code (`aivision_code_s_t`). |
+| `AiVisionObjectColor` | `XOffset, YOffset, Width, Height, Angle u16` | Color/code detection payload. |
+| `AiVisionObjectTag` | `X0, Y0, X1, Y1, X2, Y2, X3, Y3 i16` | AprilTag four-corner payload. |
+| `AiVisionObjectElement` | `XOffset, YOffset, Width, Height, Score u16` | AI model element payload. |
+| `AiVisionObjectData` | `union { Color AiVisionObjectColor; Tag AiVisionObjectTag; Element AiVisionObjectElement }` | Payload union of `AiVisionObject`. |
+| `AiVisionObject` | `Id, Type u8; Object AiVisionObjectData` | Detected object (`aivision_object_s_t`); inspect `Type` against `AiVisionDetected*`. |
+
+| Function | Description |
+| --- | --- |
+| `NewAiVision(port int) AiVision` | AI Vision sensor on smart port `1`–`21`. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `Port()` | `int` | Smart port. |
+| `Reset()` | `bool` | Reset sensor configuration. |
+| `EnabledDetectionTypes()` | `int` | Bit mask of enabled `AiVisionMode*` detection types. |
+| `SetEnabledDetectionTypes(bits, bitmask u8)` | `bool` | Update enabled detection modes under `bitmask`. |
+| `EnableDetectionTypes(typesMask u8)` / `DisableDetectionTypes(typesMask u8)` | `bool` | Enable or disable specific `AiVisionMode*` flags. |
+| `SetTagFamily(family AiVisionTagFamily)` / `SetTagFamilyOverride(family AiVisionTagFamily)` | `bool` | Select AprilTag family (or override). |
+| `SetColor(color AiVisionColor)` / `Color(id int)` | `bool` / `AiVisionColor` | Configure or read a color signature. |
+| `SetCode(code AiVisionCode)` / `Code(id int)` | `bool` / `AiVisionCode` | Configure or read a color code. |
+| `ObjectCount()` | `int` | Number of currently detected objects. |
+| `Object(index int)` | `AiVisionObject` | Detected object at `index`. |
+| `Objects()` | `[]AiVisionObject` | All currently detected objects (up to `AiVisionMaxObjectCount`). |
+| `ClassNameCount()` | `int` | Number of AI model class names reported by the sensor. |
+| `ClassName(id int)` | `string` | Class name string for class ID `0`–`19`. |
+| `StartAwb()` | `bool` | Run automatic white balance calibration. |
+| `SetUsbBoundingBoxOverlay(enabled bool)` | `bool` | Toggle USB video bounding-box overlay. |
+| `Temperature()` | `float` | Sensor temperature in °C. |
+
+### VEXlink radio (`link.oc`)
+
+| Name | Type / Variants | Description |
+| --- | --- | --- |
+| `LinkBufferSize` | `const int` | `512` bytes. |
+| `LinkType` | `Receiver`, `Transmitter` | VEXlink role (`link_type_e_t`). |
+
+| Function | Description |
+| --- | --- |
+| `NewLink(port int, linkId string, kind LinkType) Link` | Initialize a VEXlink radio on smart port `1`–`21`. |
+| `NewLinkOverride(port int, linkId string, kind LinkType) Link` | Same, overriding the controller radio. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `Port()` | `int` | Smart port. |
+| `Connected()` | `bool` | Radio link is connected. |
+| `RawReceivableSize()` | `int` | Bytes available to read, or `ErrInt`. |
+| `RawTransmittableSize()` | `int` | Free bytes in the transmit buffer, or `ErrInt`. |
+| `TransmitRaw(data []u8)` | `int` | Send raw bytes; returns bytes sent or `ErrInt`. |
+| `ReceiveRaw(maxBytes int)` | `[]u8` | Read up to `maxBytes` raw bytes. |
+| `Transmit(data []u8)` | `int` | Send a packeted message (start byte + length + checksum); returns bytes sent or `ErrInt`. |
+| `ReceiveExact(size int)` | `[]u8` | Read a packeted message of **exactly** `size` bytes (`1`–`65535`). A size mismatch flushes the receive buffer and returns empty. |
+| `ClearReceiveBuf()` | `bool` | Clear the receive buffer. |
+
+### Generic Serial (`serial.oc`)
+
+RS-485 UART serial on a V5 smart port (`1`–`21`).
+
+| Function | Description |
+| --- | --- |
+| `NewSerial(port, baudrate int) Serial` | Enable generic serial on `port` and set `baudrate`. |
+| `NewSerialRaw(port int) Serial` | Return a `Serial` handle without calling `Enable` or `SetBaudrate`. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `Port()` | `int` | Smart port. |
+| `Enable()` | `bool` | Enable generic serial mode on the port. |
+| `SetBaudrate(baudrate int)` | `bool` | Set UART baudrate. |
+| `Flush()` | `bool` | Clear the input and output FIFOs. |
+| `ReadAvail()` / `WriteFree()` | `int` | Available input bytes or free output bytes, or `ErrInt`. |
+| `PeekByte()` / `ReadByte()` | `int` | Peek or read one byte (`-1` if empty, or `ErrInt`). |
+| `Read(maxBytes int)` | `[]u8` | Read up to `maxBytes` currently available bytes without blocking. |
+| `WriteByte(value u8)` | `int` | Write one byte; returns bytes written or `ErrInt`. |
+| `Write(data []u8)` / `WriteString(text string)` | `int` | Write bytes or string; returns bytes written or `ErrInt`. |
+
+### Brain Screen direct graphics and touch (`screen.oc`)
+
+Zero-field struct (`scr: pros.Screen;`) wrapping PROS's direct brain screen API. For widget-based GUIs, use `lvgl` instead.
+
+| Name | Type / Fields / Variants | Description |
+| --- | --- | --- |
+| `ScreenWidth` / `ScreenHeight` | `const int` | `480`, `240` pixels (usable area below the VEXos status bar). |
+| `TouchCallback` | `extern func() void` | C callback for touchscreen events (`&extern.myHandler`). |
+| `TextFormat` | `Small`, `Medium`, `Large`, `MediumCenter`, `LargeCenter` | Text size and alignment (`text_format_e_t`). |
+| `TouchEvent` | `Released`, `Pressed`, `Held`, `Error` | Touchscreen event kind (`last_touch_e_t`). |
+| `TouchStatus` | `Status u8; X, Y i16; PressCount, ReleaseCount i32` | Touchscreen state (`screen_touch_status_s_t`). Method: `Event() TouchEvent`. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `SetPen(color u32)` / `Pen()` | `bool` / `u32` | Set or get foreground color (`0x00RRGGBB`). |
+| `SetEraser(color u32)` / `Eraser()` | `bool` / `u32` | Set or get background/eraser color (`0x00RRGGBB`). |
+| `Erase()` | `bool` | Fill the screen with the current eraser color. |
+| `Scroll(startLine, lines int)` | `bool` | Scroll the screen starting at `startLine` by `lines`. |
+| `ScrollArea(x0, y0, x1, y1, lines int)` | `bool` | Scroll a rectangular region by `lines`. |
+| `CopyArea(x0, y0, x1, y1 int, pixels []u32, stride int)` | `bool` | Blit a pixel buffer to `[x0..x1] × [y0..y1]`; validates rectangle, `stride`, and slice length before calling PROS. |
+| `DrawPixel(x, y int)` / `ErasePixel(x, y int)` | `bool` | Draw or erase a single pixel. |
+| `DrawLine(x0, y0, x1, y1 int)` / `EraseLine(…)` | `bool` | Draw or erase a line. |
+| `DrawRect(x0, y0, x1, y1 int)` / `EraseRect(…)` / `FillRect(…)` | `bool` | Outline, erase, or fill a rectangle. |
+| `DrawCircle(x, y, radius int)` / `EraseCircle(…)` / `FillCircle(…)` | `bool` | Outline, erase, or fill a circle. |
+| `Print(format TextFormat, line int, text string)` | `bool` | Draw literal `text` on 0-based `line` (routed through `ocean_screen_print`, safe with `%` and leak-free). |
+| `PrintAt(format TextFormat, x, y int, text string)` | `bool` | Draw literal `text` at pixel `(x, y)` (routed through `ocean_screen_print_at`, safe with `%` and leak-free). |
+| `Touch()` | `TouchStatus` | Read current touchscreen status. |
+| `RegisterTouchCallback(cb TouchCallback, event TouchEvent)` | `bool` | Register a C callback for `Released`, `Pressed`, or `Held` (`Error` returns `false`). |
+
+### Device inspection (`device.oc`)
+
+| Name | Type / Variants | Description |
+| --- | --- | --- |
+| `DeviceType` | `None`, `Motor`, `Rotation`, `Imu`, `Distance`, `Radio`, `Vision`, `Adi`, `Optical`, `Gps`, `AiVision`, `Serial`, `Undefined` | Connected smart-port device kind (`v5_device_e_t`). |
+| `PluggedType(port int)` | `func -> DeviceType` | Return the type of V5 device connected to smart port `1`–`21`. |
+
+### Colors (`colors.oc`)
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `Rgb(r, g, b int)` | `u32` | Pack 8-bit channels into `0x00RRGGBB`. |
+| `ColorR(color u32)` / `ColorG(color u32)` / `ColorB(color u32)` | `int` | Extract an 8-bit channel (`0`–`255`). |
+
+Also exports all 146 standard CSS/PROS 24-bit `u32` color constants from `pros/colors.h` (`ColorAliceBlue` through `ColorYellowGreen`, e.g. `ColorBlack`, `ColorWhite`, `ColorRed`, `ColorGreen`, `ColorBlue`, `ColorCyan`, `ColorDodgerBlue`, `ColorGold`, etc.).
 
 ## LVGL GUI library (`lvgl/`)
 
-Import `github.com/junglehornet/ocean-v5/lvgl` to build touchscreen GUIs with PROS 4's bundled `liblvgl` (LVGL 9.2).
+Import `github.com/junglehornet/ocean-v5/lvgl` to build touchscreen GUIs with PROS 4's bundled `liblvgl` (LVGL 9.2). Every widget is an `Obj` (`lv_obj_t*`), so positioning, layout, style, and event methods work uniformly on every widget.
 
-- **Objects & screens (`lvgl/lvgl.oc`, `lvgl/obj.oc`)**: `ScreenActive`, `NewScreen`, `ScreenLoad`, `ScreenLoadAnim`, `LayerTop`/`Sys`/`Bottom`, `NewObj`, `Obj` positioning/sizing (`SetPos`, `SetSize`, `Align`, `AlignTo`, `Center`, `Pct`, `SizeContent`), flags/states (`AddFlag`, `RemoveFlag`, `SetHidden`, `SetChecked`, `SetDisabled`), flex layout (`SetFlexFlow`, `SetFlexAlign`, `SetFlexGrow`), theme fonts/colors, and `CreateTimer`.
-- **Colors & styles (`lvgl/style.oc`)**: `Color` (`lv_color_t` passed by value), `ColorHex`, `ColorRgb`, named color helpers, `Part*`/`State*` selectors, and local style setters (`SetBgColor`, `SetBgOpa`, `SetBorderColor`, `SetBorderWidth`, `SetRadius`, `SetPadAll`/`Hor`/`Ver`/`Row`/`Column`, `SetTextColor`, `SetTextFont`, `SetTextAlign`, `SetShadow*`, `SetLine*`, `SetArc*`, etc.).
-- **Events (`lvgl/event.oc`)**: `AddEventCb(&extern.handler, lvgl.EventClicked, userData)`, `EventFromPtr`, `Event.Code`, `Event.Target`, `Event.CurrentTarget`, `Event.UserData`, `SendEvent`.
-- **Widgets (`lvgl/widgets.oc`)**: `NewLabel`, `NewButton`, `NewLabeledButton`, `NewBar`, `NewSlider`, `NewArc`, `NewSwitch`, `NewCheckbox`, `NewDropdown`, `NewRoller`, `NewTabview`, `NewChart` (`ChartSeries`), `NewLed`, `NewSpinner`, `NewTable`, `NewList`, `NewTextarea`, `NewMsgbox`.
+### Core types, constants, screens, themes, and timers (`lvgl/lvgl.oc`)
+
+#### Colors, geometry, and helpers
+
+| Name | Type / Signature | Description |
+| --- | --- | --- |
+| `Color` | `struct { Blue, Green, Red u8 }` | `lv_color_t` (RGB888, passed by value). |
+| `ColorHex(rgb u32)` | `func -> Color` | Build a `Color` from a `0xRRGGBB` value. |
+| `ColorRgb(r, g, b int)` | `func -> Color` | Build a `Color` from `0`–`255` channels. |
+| `ColorBlack()` / `White()` / `Red()` / `Green()` / `Blue()` / `Yellow()` / `Orange()` / `Cyan()` / `Purple()` / `Gray()` / `DarkGray()` | `func -> Color` | Convenience color constructors. |
+| `Point` / `Area` | `struct { X, Y i32 }` / `struct { X1, Y1, X2, Y2 i32 }` | `lv_point_t` and `lv_area_t`. |
+| `SizeContent` | `const int` | `LV_SIZE_CONTENT` (`0x3FFFFFFF`): wrap children. |
+| `Pct(percent int)` | `func -> int` | Convert a percentage (`0`–`1000`) to an LVGL percentage coordinate. |
+
+#### Constants
+
+| Group | Constants |
+| --- | --- |
+| Opacity (`u8`) | `OpaTransp`, `Opa0`, `Opa10`, `Opa20`, `Opa30`, `Opa40`, `Opa50`, `Opa60`, `Opa70`, `Opa80`, `Opa90`, `Opa100`, `OpaCover` |
+| Parts (`u32`, combine with states via `\|`) | `PartMain`, `PartScrollbar`, `PartIndicator`, `PartKnob`, `PartSelected`, `PartItems`, `PartCursor`, `PartAny` |
+| States (`u32`) | `StateDefault`, `StateChecked`, `StateFocused`, `StateFocusKey`, `StateEdited`, `StateHovered`, `StatePressed`, `StateScrolled`, `StateDisabled`, `StateAny` |
+| Flags (`u32`) | `FlagHidden`, `FlagClickable`, `FlagClickFocusable`, `FlagCheckable`, `FlagScrollable`, `FlagScrollElastic`, `FlagScrollMomentum`, `FlagScrollOne`, `FlagEventBubble`, `FlagIgnoreLayout`, `FlagFloating`, `FlagOverflowVisible`, `FlagFlexInNewTrack` |
+| Directions (`u32`) | `DirNone`, `DirLeft`, `DirRight`, `DirTop`, `DirBottom`, `DirHor`, `DirVer`, `DirAll` |
+| Border sides (`u32`) | `BorderSideNone`, `BorderSideBottom`, `BorderSideTop`, `BorderSideLeft`, `BorderSideRight`, `BorderSideFull`, `BorderSideInternal` |
+
+#### Enums
+
+| Enum | Variants |
+| --- | --- |
+| `Align` | `Default`, `TopLeft`, `TopMid`, `TopRight`, `BottomLeft`, `BottomMid`, `BottomRight`, `LeftMid`, `RightMid`, `Center`, `OutTopLeft`, `OutTopMid`, `OutTopRight`, `OutBottomLeft`, `OutBottomMid`, `OutBottomRight`, `OutLeftTop`, `OutLeftMid`, `OutLeftBottom`, `OutRightTop`, `OutRightMid`, `OutRightBottom` |
+| `TextAlign` | `Auto`, `Left`, `Center`, `Right` |
+| `GradDir` | `None`, `Ver`, `Hor` |
+| `ScreenAnim` | `None`, `OverLeft`, `OverRight`, `OverTop`, `OverBottom`, `MoveLeft`, `MoveRight`, `MoveTop`, `MoveBottom`, `FadeIn`, `FadeOut`, `OutLeft`, `OutRight`, `OutTop`, `OutBottom` |
+| `FlexFlow` | `Row`, `Column`, `RowWrap`, `RowReverse`, `RowWrapReverse`, `ColumnWrap`, `ColumnReverse`, `ColumnWrapReverse` |
+| `FlexAlign` | `Start`, `End`, `Center`, `SpaceEvenly`, `SpaceAround`, `SpaceBetween` |
+
+#### Screens, layers, themes, and fonts
+
+| Function / Type | Returns | Description |
+| --- | --- | --- |
+| `ScreenActive()` | `Obj` | Currently displayed brain screen. |
+| `NewScreen()` | `Obj` | Create a detached screen (`Obj` with no parent). |
+| `ScreenLoad(scr Obj)` | — | Switch display to `scr`. |
+| `ScreenLoadAnim(scr Obj, anim ScreenAnim, timeMs, delayMs int, autoDel bool)` | — | Switch to `scr` with an animation. |
+| `LayerTop()` / `LayerSys()` / `LayerBottom()` | `Obj` | Overlay, system, and background layers. |
+| `Font` | `struct` | Opaque `const lv_font_t*` handle. Method: `IsValid() bool`. |
+| `ThemeFontSmall(obj Obj)` / `ThemeFontNormal(obj)` / `ThemeFontLarge(obj)` | `Font` | Active theme's small, normal, or large font. |
+| `ThemeColorPrimary(obj Obj)` / `ThemeColorSecondary(obj)` | `Color` | Active theme's primary or secondary color. |
+
+#### `Timer`
+
+| Function / Type | Returns | Description |
+| --- | --- | --- |
+| `TimerCallback` | `extern func(*void) void` | Periodic C timer callback (`&extern.onTick`). |
+| `CreateTimer(cb TimerCallback, periodMs int, userData *void)` | `Timer` | Create an LVGL timer running every `periodMs` ms. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `IsValid()` | `bool` | Handle is non-null. |
+| `Delete()` | — | Delete the timer. |
+| `Pause()` / `Resume()` | — | Pause or resume the timer. |
+| `SetPeriod(periodMs int)` | — | Change the period in ms. |
+| `Ready()` / `Reset()` | — | Trigger on next tick or reset elapsed time. |
+| `SetRepeatCount(count int)` | — | Number of remaining runs (`-1` for infinite). |
+| `UserData()` | `*void` | Stored user-data pointer. |
+
+### Objects, geometry, flags, states, and flex layout (`lvgl/obj.oc`)
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `NewObj(parent Obj)` | `Obj` | Create a base container widget as a child of `parent`. |
+| `ObjFromPtr(ptr *void)` | `Obj` | Wrap a raw `lv_obj_t*`. |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `IsValid()` / `Ptr()` | `bool` / `*void` | Check non-null or retrieve raw `lv_obj_t*`. |
+| `Delete()` / `DeleteDelayed(delayMs int)` / `DeleteAsync()` | — | Delete object immediately, after delay, or asynchronously. |
+| `Clean()` | — | Delete all children of the object. |
+| `SetParent(parent Obj)` | — | Reparent the object. |
+| `MoveToIndex(index int)` / `MoveForeground()` / `MoveBackground()` | — | Reorder within parent's child list. |
+| `Screen()` / `Parent()` / `Child(index int)` / `ChildCount()` | `Obj` / `int` | Traverse the object hierarchy. |
+| `SetPos(x, y int)` / `SetX(x int)` / `SetY(y int)` | — | Set position in pixels. |
+| `SetSize(w, h int)` / `SetWidth(w int)` / `SetHeight(h int)` | — | Set size (pixels, `Pct(n)`, or `SizeContent`). |
+| `SetContentWidth(w int)` / `SetContentHeight(h int)` | — | Set inner content area size. |
+| `SetAlign(align Align)` / `Align(align Align, xOfs, yOfs int)` | — | Align within parent with optional offset. |
+| `AlignTo(base Obj, align Align, xOfs, yOfs int)` | — | Align relative to another object `base`. |
+| `Center()` | — | Center within parent. |
+| `UpdateLayout()` | — | Recompute layout immediately. |
+| `X()` / `Y()` / `Width()` / `Height()` | `int` | Read computed coordinates and dimensions. |
+| `AddFlag(flag u32)` / `RemoveFlag(flag u32)` / `HasFlag(flag u32)` | — / `bool` | Manipulate or query `Flag*` bits. |
+| `AddState(state u32)` / `RemoveState(state u32)` / `HasState(state u32)` | — / `bool` | Manipulate or query `State*` bits. |
+| `SetHidden(bool)` / `IsHidden()` | — / `bool` | Toggle or query `FlagHidden`. |
+| `SetChecked(bool)` / `IsChecked()` | — / `bool` | Toggle or query `StateChecked` (used by switches and checkboxes). |
+| `SetDisabled(bool)` / `IsDisabled()` | — / `bool` | Toggle or query `StateDisabled`. |
+| `SetUserData(data *void)` / `UserData()` | — / `*void` | Attach or read an arbitrary pointer. |
+| `SetFlexFlow(flow FlexFlow)` | — | Enable flex layout with the given direction/wrapping. |
+| `SetFlexAlign(mainPlace, crossPlace, trackPlace FlexAlign)` | — | Configure flex alignment along main, cross, and track axes. |
+| `SetFlexGrow(grow int)` | — | Set flex grow factor on a flex child. |
+
+### Local styles (`lvgl/style.oc`)
+
+All style setters are methods on `Obj` taking a `selector u32` built from `Part* | State*` (e.g. `PartMain`, `PartMain | StatePressed`, `PartIndicator`).
+
+| Category | Methods on `Obj` |
+| --- | --- |
+| Reset | `RemoveStyleAll()` |
+| Background | `SetBgColor(color Color, sel)`, `SetBgOpa(opa u8, sel)`, `SetBgGradColor(color Color, sel)`, `SetBgGradDir(dir GradDir, sel)` |
+| Border & outline | `SetBorderColor(Color, sel)`, `SetBorderOpa(u8, sel)`, `SetBorderWidth(int, sel)`, `SetBorderSide(u32, sel)`, `SetOutlineColor(Color, sel)`, `SetOutlineWidth(int, sel)`, `SetOutlineOpa(u8, sel)`, `SetOutlinePad(int, sel)` |
+| Shadow, corners & opacity | `SetShadowColor(Color, sel)`, `SetShadowWidth(int, sel)`, `SetShadowOpa(u8, sel)`, `SetShadowOffset(x, y int, sel)`, `SetRadius(int, sel)`, `SetClipCorner(bool, sel)`, `SetOpa(u8, sel)` |
+| Padding & margin | `SetPadTop/Bottom/Left/Right/Row/Column(int, sel)`, `SetPadAll/Hor/Ver(int, sel)`, `SetMarginTop/Bottom/Left/Right/All(int, sel)` |
+| Text | `SetTextColor(Color, sel)`, `SetTextOpa(u8, sel)`, `SetTextFont(Font, sel)`, `SetTextAlign(TextAlign, sel)`, `SetTextLetterSpace(int, sel)`, `SetTextLineSpace(int, sel)` |
+| Line & arc | `SetLineColor(Color, sel)`, `SetLineWidth(int, sel)`, `SetLineOpa(u8, sel)`, `SetLineRounded(bool, sel)`, `SetArcColor(Color, sel)`, `SetArcWidth(int, sel)`, `SetArcOpa(u8, sel)`, `SetArcRounded(bool, sel)` |
+| Constraints & transforms | `SetMinWidth/MaxWidth/MinHeight/MaxHeight(int, sel)`, `SetTranslate(x, y int, sel)`, `SetTransformRotation(tenthsOfDeg int, sel)` |
+
+### Events (`lvgl/event.oc`)
+
+| Name | Type / Signature | Description |
+| --- | --- | --- |
+| `EventCallback` | `extern func(*void) void` | C callback receiving an `lv_event_t*`; wrap with `EventFromPtr(raw)`. |
+| `EventFromPtr(raw *void)` | `func -> Event` | Wrap the raw pointer passed into an `EventCallback`. |
+| `Event` methods | `Code() i32`, `Target() Obj`, `CurrentTarget() Obj`, `UserData() *void`, `Param() *void`, `StopBubbling()`, `StopProcessing()` | Inspect or control event propagation. |
+| `Obj` event methods | `AddEventCb(cb EventCallback, filter i32, userData *void) *void`, `RemoveEventCb(cb EventCallback) bool`, `RemoveEventDsc(dsc *void) bool`, `SendEvent(code i32, param *void) bool` | Register, unregister, or dispatch events. |
+
+Event code constants (`const i32`): `EventAll`, `EventPressed`, `EventPressing`, `EventPressLost`, `EventShortClicked`, `EventSingleClicked`, `EventDoubleClicked`, `EventTripleClicked`, `EventLongPressed`, `EventLongPressedRepeat`, `EventClicked`, `EventReleased`, `EventScrollBegin`, `EventScrollThrowBegin`, `EventScrollEnd`, `EventScroll`, `EventGesture`, `EventKey`, `EventRotary`, `EventFocused`, `EventDefocused`, `EventLeave`, `EventValueChanged`, `EventInsert`, `EventRefresh`, `EventReady`, `EventCancel`, `EventCreate`, `EventDelete`, `EventScreenUnloadStart`, `EventScreenLoadStart`, `EventScreenLoaded`, `EventScreenUnloaded`.
+
+### Widgets (`lvgl/widgets.oc`)
+
+| Widget | Constructor(s) | Methods on `Obj` & supporting types |
+| --- | --- | --- |
+| **Label** | `NewLabel(parent Obj, text string) Obj` | `SetText(string)`, `Text() string`, `SetLabelLongMode(LabelLongMode)` (`Wrap`, `Dot`, `Scroll`, `ScrollCircular`, `Clip`) |
+| **Button** | `NewButton(parent Obj) Obj`, `NewLabeledButton(parent Obj, text string) (Obj, Obj)` | Returns `(button, label)` for `NewLabeledButton`. |
+| **Bar** | `NewBar(parent Obj) Obj` | `BarSetValue(val int, anim bool)`, `BarSetStartValue(val int, anim bool)`, `BarSetRange(min, max int)`, `BarValue() int` |
+| **Slider** | `NewSlider(parent Obj) Obj` | `SliderSetValue(val int, anim bool)`, `SliderSetRange(min, max int)`, `SliderValue() int`, `SliderIsDragged() bool` |
+| **Arc** | `NewArc(parent Obj) Obj` | `ArcSetValue(int)`, `ArcSetRange(min, max int)`, `ArcSetAngles(start, end int)`, `ArcSetBgAngles(start, end int)`, `ArcSetRotation(deg int)`, `ArcValue() int` |
+| **Switch** | `NewSwitch(parent Obj) Obj` | Read/set with `IsChecked()` / `SetChecked(bool)`. |
+| **Checkbox** | `NewCheckbox(parent Obj, text string) Obj` | `CheckboxSetText(string)`, `CheckboxText() string`; read/set with `IsChecked()` / `SetChecked(bool)`. |
+| **Dropdown** | `NewDropdown(parent Obj, options string) Obj` | `DropdownSetOptions(string)`, `DropdownAddOption(string, pos int)`, `DropdownClearOptions()`, `DropdownSetSelected(int)`, `DropdownSelected() int`, `DropdownSelectedText(maxBytes int) string` |
+| **Roller** | `NewRoller(parent Obj, options string, infinite bool) Obj` | `RollerSetSelected(index int, anim bool)`, `RollerSetVisibleRowCount(int)`, `RollerSelected() int`, `RollerSelectedText(maxBytes int) string` |
+| **Tabview** | `NewTabview(parent Obj) Obj` | `TabviewAddTab(string) Obj`, `TabviewRenameTab(index int, name string)`, `TabviewSetActive(index int, anim bool)`, `TabviewSetBarPosition(dir u32)`, `TabviewSetBarSize(int)`, `TabviewTabCount() int`, `TabviewActive() int`, `TabviewContent() Obj`, `TabviewTabBar() Obj` |
+| **Chart** | `NewChart(parent Obj) Obj` | Types: `ChartType` (`None`, `Line`, `Bar`, `Scatter`), `ChartAxis` (`PrimaryY`, `SecondaryY`, `PrimaryX`, `SecondaryX`), `ChartSeries`. Methods: `ChartSetType(ChartType)`, `ChartSetPointCount(int)`, `ChartSetRange(ChartAxis, min, max int)`, `ChartSetDivLineCount(hdiv, vdiv int)`, `ChartAddSeries(Color, ChartAxis) ChartSeries`, `ChartSetNextValue(ChartSeries, int)`, `ChartSetAllValue(ChartSeries, int)`, `ChartRefresh()` |
+| **LED** | `NewLed(parent Obj) Obj` | `LedSetColor(Color)`, `LedSetBrightness(int)`, `LedOn()`, `LedOff()`, `LedToggle()`, `LedBrightness() int` |
+| **Spinner** | `NewSpinner(parent Obj, animTimeMs, arcAngle int) Obj` | — |
+| **Table** | `NewTable(parent Obj) Obj` | `TableSetCellValue(row, col int, text string)`, `TableSetRowCount(int)`, `TableSetColumnCount(int)`, `TableSetColumnWidth(col, width int)` |
+| **List** | `NewList(parent Obj) Obj` | `ListAddText(string) Obj`, `ListAddButton(string) Obj`, `ListButtonText(btn Obj) string` |
+| **Textarea** | `NewTextarea(parent Obj) Obj` | `TextareaSetText(string)`, `TextareaAddText(string)`, `TextareaSetPlaceholder(string)`, `TextareaText() string`, `TextareaSetOneLine(bool)` |
+| **Msgbox** | `NewMsgbox(parent Obj, title, text string) Obj` | `MsgboxAddFooterButton(string) Obj`, `MsgboxAddCloseButton() Obj`, `MsgboxClose()` |
