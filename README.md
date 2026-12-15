@@ -56,9 +56,9 @@ btn.AddEventCb(&extern.onAutonClick, lvgl.EventClicked, zero(*void));
 
 ## Requirements
 
-Requires **Ocean v0.5.0** or newer, which adds passing and returning C-compatible
-structs and unions by value, `pack` structs, `const` pointers, and C function
-pointers (`extern func` addresses via `&extern.name`) for callbacks.
+Requires **Ocean v0.6.0** or newer (prefix type syntax `*T`/`[]T`/`buffer<T, N>`,
+`@pack` structs, passing and returning C-compatible structs and unions by value,
+`const` pointers, and C function pointers via `&extern.name` for callbacks).
 
 ## Using it in a PROS project
 
@@ -530,7 +530,7 @@ imu.SetHeading(90.0);   // robot starts facing 90°
 | `Brightness()` | `float` | `0`–`1`. |
 | `Proximity()` | `int` | `0` (far) to `255` (close). |
 | `SetLed(percent int)` / `Led()` | `bool` / `int` | White LED brightness, `0`–`100`. |
-| `EnableGesture()` / `DisableGesture()` | `bool` | Turn gesture detection on or off. The gesture readings themselves aren't wrapped. |
+| `EnableGesture()` / `DisableGesture()` | `bool` | Turn gesture detection on or off. Read gestures with `Gesture()` and `GestureRaw()`. |
 | `SetIntegrationTime(ms float)` / `IntegrationTime()` | `bool` / `float` | Sample time, `3`–`712` ms. |
 
 ```ocean
