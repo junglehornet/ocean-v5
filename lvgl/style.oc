@@ -1,0 +1,217 @@
+package lvgl;
+
+extern void lv_obj_remove_style_all(*void obj);
+extern void lv_obj_set_style_bg_color(*void obj, Color value, u32 selector);
+extern void lv_obj_set_style_bg_opa(*void obj, u8 value, u32 selector);
+extern void lv_obj_set_style_bg_grad_color(*void obj, Color value, u32 selector);
+extern void lv_obj_set_style_bg_grad_dir(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_border_color(*void obj, Color value, u32 selector);
+extern void lv_obj_set_style_border_opa(*void obj, u8 value, u32 selector);
+extern void lv_obj_set_style_border_width(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_border_side(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_outline_color(*void obj, Color value, u32 selector);
+extern void lv_obj_set_style_outline_width(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_outline_opa(*void obj, u8 value, u32 selector);
+extern void lv_obj_set_style_outline_pad(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_shadow_color(*void obj, Color value, u32 selector);
+extern void lv_obj_set_style_shadow_width(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_shadow_opa(*void obj, u8 value, u32 selector);
+extern void lv_obj_set_style_shadow_offset_x(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_shadow_offset_y(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_radius(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_clip_corner(*void obj, bool value, u32 selector);
+extern void lv_obj_set_style_opa(*void obj, u8 value, u32 selector);
+extern void lv_obj_set_style_pad_top(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_pad_bottom(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_pad_left(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_pad_right(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_pad_row(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_pad_column(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_margin_top(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_margin_bottom(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_margin_left(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_margin_right(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_text_color(*void obj, Color value, u32 selector);
+extern void lv_obj_set_style_text_opa(*void obj, u8 value, u32 selector);
+extern void lv_obj_set_style_text_font(*void obj, *const void value, u32 selector);
+extern void lv_obj_set_style_text_align(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_text_letter_space(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_text_line_space(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_line_color(*void obj, Color value, u32 selector);
+extern void lv_obj_set_style_line_width(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_line_opa(*void obj, u8 value, u32 selector);
+extern void lv_obj_set_style_line_rounded(*void obj, bool value, u32 selector);
+extern void lv_obj_set_style_arc_color(*void obj, Color value, u32 selector);
+extern void lv_obj_set_style_arc_width(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_arc_opa(*void obj, u8 value, u32 selector);
+extern void lv_obj_set_style_arc_rounded(*void obj, bool value, u32 selector);
+extern void lv_obj_set_style_min_width(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_max_width(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_min_height(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_max_height(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_translate_x(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_translate_y(*void obj, i32 value, u32 selector);
+extern void lv_obj_set_style_transform_rotation(*void obj, i32 value, u32 selector);
+
+// Local style setters on Obj.
+// Pass a Part | State selector (e.g. PartMain, PartMain | StatePressed, PartIndicator).
+
+func (o Obj) RemoveStyleAll() { extern.lv_obj_remove_style_all(o.ptr); }
+
+// Background
+func (o Obj) SetBgColor(color Color, selector u32) {
+    extern.lv_obj_set_style_bg_color(o.ptr, color, selector);
+}
+func (o Obj) SetBgOpa(opa u8, selector u32) {
+    extern.lv_obj_set_style_bg_opa(o.ptr, opa, selector);
+}
+func (o Obj) SetBgGradColor(color Color, selector u32) {
+    extern.lv_obj_set_style_bg_grad_color(o.ptr, color, selector);
+}
+func (o Obj) SetBgGradDir(dir GradDir, selector u32) {
+    extern.lv_obj_set_style_bg_grad_dir(o.ptr, dir.raw(), selector);
+}
+
+// Border, outline, shadow & corners
+func (o Obj) SetBorderColor(color Color, selector u32) {
+    extern.lv_obj_set_style_border_color(o.ptr, color, selector);
+}
+func (o Obj) SetBorderOpa(opa u8, selector u32) {
+    extern.lv_obj_set_style_border_opa(o.ptr, opa, selector);
+}
+func (o Obj) SetBorderWidth(width int, selector u32) {
+    extern.lv_obj_set_style_border_width(o.ptr, width->i32, selector);
+}
+func (o Obj) SetBorderSide(side u32, selector u32) {
+    extern.lv_obj_set_style_border_side(o.ptr, side->i32, selector);
+}
+func (o Obj) SetOutlineColor(color Color, selector u32) {
+    extern.lv_obj_set_style_outline_color(o.ptr, color, selector);
+}
+func (o Obj) SetOutlineWidth(width int, selector u32) {
+    extern.lv_obj_set_style_outline_width(o.ptr, width->i32, selector);
+}
+func (o Obj) SetOutlineOpa(opa u8, selector u32) {
+    extern.lv_obj_set_style_outline_opa(o.ptr, opa, selector);
+}
+func (o Obj) SetOutlinePad(pad int, selector u32) {
+    extern.lv_obj_set_style_outline_pad(o.ptr, pad->i32, selector);
+}
+func (o Obj) SetShadowColor(color Color, selector u32) {
+    extern.lv_obj_set_style_shadow_color(o.ptr, color, selector);
+}
+func (o Obj) SetShadowWidth(width int, selector u32) {
+    extern.lv_obj_set_style_shadow_width(o.ptr, width->i32, selector);
+}
+func (o Obj) SetShadowOpa(opa u8, selector u32) {
+    extern.lv_obj_set_style_shadow_opa(o.ptr, opa, selector);
+}
+func (o Obj) SetShadowOffset(x, y int, selector u32) {
+    extern.lv_obj_set_style_shadow_offset_x(o.ptr, x->i32, selector);
+    extern.lv_obj_set_style_shadow_offset_y(o.ptr, y->i32, selector);
+}
+func (o Obj) SetRadius(radius int, selector u32) {
+    extern.lv_obj_set_style_radius(o.ptr, radius->i32, selector);
+}
+func (o Obj) SetClipCorner(clip bool, selector u32) {
+    extern.lv_obj_set_style_clip_corner(o.ptr, clip, selector);
+}
+func (o Obj) SetOpa(opa u8, selector u32) {
+    extern.lv_obj_set_style_opa(o.ptr, opa, selector);
+}
+
+// Padding & margin
+func (o Obj) SetPadTop(pad int, selector u32) { extern.lv_obj_set_style_pad_top(o.ptr, pad->i32, selector); }
+func (o Obj) SetPadBottom(pad int, selector u32) { extern.lv_obj_set_style_pad_bottom(o.ptr, pad->i32, selector); }
+func (o Obj) SetPadLeft(pad int, selector u32) { extern.lv_obj_set_style_pad_left(o.ptr, pad->i32, selector); }
+func (o Obj) SetPadRight(pad int, selector u32) { extern.lv_obj_set_style_pad_right(o.ptr, pad->i32, selector); }
+func (o Obj) SetPadRow(pad int, selector u32) { extern.lv_obj_set_style_pad_row(o.ptr, pad->i32, selector); }
+func (o Obj) SetPadColumn(pad int, selector u32) { extern.lv_obj_set_style_pad_column(o.ptr, pad->i32, selector); }
+
+func (o Obj) SetPadAll(pad int, selector u32) {
+    o.SetPadTop(pad, selector);
+    o.SetPadBottom(pad, selector);
+    o.SetPadLeft(pad, selector);
+    o.SetPadRight(pad, selector);
+}
+
+func (o Obj) SetPadHor(pad int, selector u32) {
+    o.SetPadLeft(pad, selector);
+    o.SetPadRight(pad, selector);
+}
+
+func (o Obj) SetPadVer(pad int, selector u32) {
+    o.SetPadTop(pad, selector);
+    o.SetPadBottom(pad, selector);
+}
+
+func (o Obj) SetMarginTop(m int, selector u32) { extern.lv_obj_set_style_margin_top(o.ptr, m->i32, selector); }
+func (o Obj) SetMarginBottom(m int, selector u32) { extern.lv_obj_set_style_margin_bottom(o.ptr, m->i32, selector); }
+func (o Obj) SetMarginLeft(m int, selector u32) { extern.lv_obj_set_style_margin_left(o.ptr, m->i32, selector); }
+func (o Obj) SetMarginRight(m int, selector u32) { extern.lv_obj_set_style_margin_right(o.ptr, m->i32, selector); }
+
+func (o Obj) SetMarginAll(m int, selector u32) {
+    o.SetMarginTop(m, selector);
+    o.SetMarginBottom(m, selector);
+    o.SetMarginLeft(m, selector);
+    o.SetMarginRight(m, selector);
+}
+
+// Text
+func (o Obj) SetTextColor(color Color, selector u32) {
+    extern.lv_obj_set_style_text_color(o.ptr, color, selector);
+}
+func (o Obj) SetTextOpa(opa u8, selector u32) {
+    extern.lv_obj_set_style_text_opa(o.ptr, opa, selector);
+}
+func (o Obj) SetTextFont(font Font, selector u32) {
+    extern.lv_obj_set_style_text_font(o.ptr, font.ptr, selector);
+}
+func (o Obj) SetTextAlign(align TextAlign, selector u32) {
+    extern.lv_obj_set_style_text_align(o.ptr, align.raw(), selector);
+}
+func (o Obj) SetTextLetterSpace(space int, selector u32) {
+    extern.lv_obj_set_style_text_letter_space(o.ptr, space->i32, selector);
+}
+func (o Obj) SetTextLineSpace(space int, selector u32) {
+    extern.lv_obj_set_style_text_line_space(o.ptr, space->i32, selector);
+}
+
+// Line & arc
+func (o Obj) SetLineColor(color Color, selector u32) {
+    extern.lv_obj_set_style_line_color(o.ptr, color, selector);
+}
+func (o Obj) SetLineWidth(width int, selector u32) {
+    extern.lv_obj_set_style_line_width(o.ptr, width->i32, selector);
+}
+func (o Obj) SetLineOpa(opa u8, selector u32) {
+    extern.lv_obj_set_style_line_opa(o.ptr, opa, selector);
+}
+func (o Obj) SetLineRounded(rounded bool, selector u32) {
+    extern.lv_obj_set_style_line_rounded(o.ptr, rounded, selector);
+}
+func (o Obj) SetArcColor(color Color, selector u32) {
+    extern.lv_obj_set_style_arc_color(o.ptr, color, selector);
+}
+func (o Obj) SetArcWidth(width int, selector u32) {
+    extern.lv_obj_set_style_arc_width(o.ptr, width->i32, selector);
+}
+func (o Obj) SetArcOpa(opa u8, selector u32) {
+    extern.lv_obj_set_style_arc_opa(o.ptr, opa, selector);
+}
+func (o Obj) SetArcRounded(rounded bool, selector u32) {
+    extern.lv_obj_set_style_arc_rounded(o.ptr, rounded, selector);
+}
+
+// Size constraints & transforms
+func (o Obj) SetMinWidth(w int, selector u32) { extern.lv_obj_set_style_min_width(o.ptr, w->i32, selector); }
+func (o Obj) SetMaxWidth(w int, selector u32) { extern.lv_obj_set_style_max_width(o.ptr, w->i32, selector); }
+func (o Obj) SetMinHeight(h int, selector u32) { extern.lv_obj_set_style_min_height(o.ptr, h->i32, selector); }
+func (o Obj) SetMaxHeight(h int, selector u32) { extern.lv_obj_set_style_max_height(o.ptr, h->i32, selector); }
+func (o Obj) SetTranslate(x, y int, selector u32) {
+    extern.lv_obj_set_style_translate_x(o.ptr, x->i32, selector);
+    extern.lv_obj_set_style_translate_y(o.ptr, y->i32, selector);
+}
+func (o Obj) SetTransformRotation(tenthsOfDeg int, selector u32) {
+    extern.lv_obj_set_style_transform_rotation(o.ptr, tenthsOfDeg->i32, selector);
+}

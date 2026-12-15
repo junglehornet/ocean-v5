@@ -1,0 +1,210 @@
+package pros;
+
+extern i32 aivision_reset(u8 port);
+extern i32 aivision_get_enabled_detection_types(u8 port);
+extern i32 aivision_set_enabled_detection_types(u8 port, u8 bits, u8 bitmask);
+extern i32 aivision_enable_detection_types(u8 port, u8 types_mask);
+extern i32 aivision_disable_detection_types(u8 port, u8 types_mask);
+extern i32 aivision_set_tag_family_override(u8 port, i32 family);
+extern i32 aivision_set_tag_family(u8 port, i32 family);
+extern i32 aivision_set_color(u8 port, *const AiVisionColor color);
+extern AiVisionColor aivision_get_color(u8 port, u32 id);
+extern i32 aivision_get_class_name(u8 port, i32 id, buffer<u8> class_name);
+extern i32 aivision_set_usb_bounding_box_overlay(u8 port, bool enabled);
+extern i32 aivision_start_awb(u8 port);
+extern AiVisionCode aivision_get_code(u8 port, u32 id);
+extern i32 aivision_set_code(u8 port, *const AiVisionCode code);
+extern i32 aivision_get_object_count(u8 port);
+extern AiVisionObject aivision_get_object(u8 port, u32 object_index);
+extern f64 aivision_get_temperature(u8 port);
+
+AiVisionMaxObjectCount: const int = 24;
+AiVisionMaxClassnameCount: const int = 20;
+
+// Detection mode bit flags (aivision_mode_type_e_t).
+AiVisionModeTags: const u8 = 1;
+AiVisionModeColors: const u8 = 2;
+AiVisionModeObjects: const u8 = 4;
+AiVisionModeColorMerge: const u8 = 16;
+AiVisionModeAll: const u8 = 7;
+
+// Detected object type flags (aivision_detected_type_e_t).
+AiVisionDetectedColor: const u8 = 1;
+AiVisionDetectedCode: const u8 = 2;
+AiVisionDetectedObject: const u8 = 4;
+AiVisionDetectedTag: const u8 = 8;
+
+// AiVisionTagFamily is aivision_tag_family_e_t.
+enum AiVisionTagFamily { Circle21h7, Tag16h5, Tag25h9, Tag61h11, }
+
+func (f AiVisionTagFamily) raw() i32 {
+    match (f) {
+        AiVisionTagFamily.Circle21h7 => return 0;
+        AiVisionTagFamily.Tag16h5 => return 1;
+        AiVisionTagFamily.Tag25h9 => return 2;
+        AiVisionTagFamily.Tag61h11 => return 3;
+    }
+    return 0;
+}
+
+// AiVisionColor is aivision_color_s_t.
+struct AiVisionColor {
+    Id u8;
+    Red u8;
+    Green u8;
+    Blue u8;
+    HueRange f32;
+    SaturationRange f32;
+}
+
+// AiVisionCode is aivision_code_s_t.
+struct AiVisionCode {
+    Id u8;
+    Length u8;
+    C1 i16;
+    C2 i16;
+    C3 i16;
+    C4 i16;
+    C5 i16;
+}
+
+// AiVisionObjectColor is aivision_object_color_s_t.
+@pack
+struct AiVisionObjectColor {
+    XOffset u16;
+    YOffset u16;
+    Width u16;
+    Height u16;
+    Angle u16;
+}
+
+// AiVisionObjectTag is aivision_object_tag_s_t: the 4 corners of an AprilTag.
+@pack
+struct AiVisionObjectTag {
+    X0 i16;
+    Y0 i16;
+    X1 i16;
+    Y1 i16;
+    X2 i16;
+    Y2 i16;
+    X3 i16;
+    Y3 i16;
+}
+
+// AiVisionObjectElement is aivision_object_element_s_t: an AI model element.
+@pack
+struct AiVisionObjectElement {
+    XOffset u16;
+    YOffset u16;
+    Width u16;
+    Height u16;
+    Score u16;
+}
+
+// AiVisionObjectData is the union payload of aivision_object_s_t.
+union AiVisionObjectData {
+    Color AiVisionObjectColor;
+    Tag AiVisionObjectTag;
+    Element AiVisionObjectElement;
+}
+
+// AiVisionObject is aivision_object_s_t.
+// Inspect Type against AiVisionDetectedColor/Code/Object/Tag to read the active
+// member of Object.
+@pack
+struct AiVisionObject {
+    Id u8;
+    Type u8;
+    Object AiVisionObjectData;
+}
+
+// AiVision is a V5 AI Vision Sensor.
+struct AiVision { port u8; }
+
+func NewAiVision(port int) AiVision { return AiVision{smartPort(port)}; }
+
+func (a AiVision) Port() int { return a.port->int; }
+
+func (a AiVision) Reset() bool { return ok(extern.aivision_reset(a.port)); }
+
+func (a AiVision) EnabledDetectionTypes() int {
+    return extern.aivision_get_enabled_detection_types(a.port)->int;
+}
+
+func (a AiVision) SetEnabledDetectionTypes(bits, bitmask u8) bool {
+    return ok(extern.aivision_set_enabled_detection_types(a.port, bits, bitmask));
+}
+
+func (a AiVision) EnableDetectionTypes(typesMask u8) bool {
+    return ok(extern.aivision_enable_detection_types(a.port, typesMask));
+}
+
+func (a AiVision) DisableDetectionTypes(typesMask u8) bool {
+    return ok(extern.aivision_disable_detection_types(a.port, typesMask));
+}
+
+func (a AiVision) SetTagFamilyOverride(family AiVisionTagFamily) bool {
+    return ok(extern.aivision_set_tag_family_override(a.port, family.raw()));
+}
+
+func (a AiVision) SetTagFamily(family AiVisionTagFamily) bool {
+    return ok(extern.aivision_set_tag_family(a.port, family.raw()));
+}
+
+func (a AiVision) SetColor(color AiVisionColor) bool {
+    copy := color;
+    return ok(extern.aivision_set_color(a.port, &copy));
+}
+
+func (a AiVision) Color(id int) AiVisionColor {
+    return extern.aivision_get_color(a.port, id->u32);
+}
+
+func (a AiVision) SetCode(code AiVisionCode) bool {
+    copy := code;
+    return ok(extern.aivision_set_code(a.port, &copy));
+}
+
+func (a AiVision) Code(id int) AiVisionCode {
+    return extern.aivision_get_code(a.port, id->u32);
+}
+
+// ClassNameCount returns the number of AI model class names reported by the sensor.
+func (a AiVision) ClassNameCount() int {
+    buf := [32]u8;
+    return extern.aivision_get_class_name(a.port, -1, buf.data)->int;
+}
+
+// ClassName returns the class name string for the given class ID (0-19).
+func (a AiVision) ClassName(id int) string {
+    buf := [32]u8;
+    if (!ok(extern.aivision_get_class_name(a.port, id->i32, buf.data))) return "";
+    out: []i8;
+    for (i := 0; i < 32 && buf[i] != 0; i++) { out.append(buf[i]->i8); }
+    return out -> string;
+}
+
+func (a AiVision) SetUsbBoundingBoxOverlay(enabled bool) bool {
+    return ok(extern.aivision_set_usb_bounding_box_overlay(a.port, enabled));
+}
+
+func (a AiVision) StartAwb() bool { return ok(extern.aivision_start_awb(a.port)); }
+
+func (a AiVision) ObjectCount() int { return extern.aivision_get_object_count(a.port)->int; }
+
+func (a AiVision) Object(index int) AiVisionObject {
+    return extern.aivision_get_object(a.port, index->u32);
+}
+
+// Objects returns all currently detected objects.
+func (a AiVision) Objects() []AiVisionObject {
+    count := a.ObjectCount();
+    if (count <= 0 || IsErr(count)) return {};
+    if (count > AiVisionMaxObjectCount) count = AiVisionMaxObjectCount;
+    out: []AiVisionObject;
+    for (i := 0; i < count; i++) { out.append(a.Object(i)); }
+    return out;
+}
+
+// Temperature returns the sensor temperature in degrees Celsius.
+func (a AiVision) Temperature() float { return extern.aivision_get_temperature(a.port); }

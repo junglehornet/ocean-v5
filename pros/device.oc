@@ -1,0 +1,41 @@
+package pros;
+
+extern i32 get_plugged_type(u8 port);
+
+// DeviceType is v5_device_e_t: the kind of V5 device connected to a smart port.
+enum DeviceType {
+    None,
+    Motor,
+    Rotation,
+    Imu,
+    Distance,
+    Radio,
+    Vision,
+    Adi,
+    Optical,
+    Gps,
+    AiVision,
+    Serial,
+    Undefined,
+}
+
+func deviceTypeFrom(value i32) DeviceType {
+    if (value == 0) return DeviceType.None;
+    if (value == 2) return DeviceType.Motor;
+    if (value == 4) return DeviceType.Rotation;
+    if (value == 6) return DeviceType.Imu;
+    if (value == 7) return DeviceType.Distance;
+    if (value == 8) return DeviceType.Radio;
+    if (value == 11) return DeviceType.Vision;
+    if (value == 12) return DeviceType.Adi;
+    if (value == 16) return DeviceType.Optical;
+    if (value == 20) return DeviceType.Gps;
+    if (value == 29) return DeviceType.AiVision;
+    if (value == 129) return DeviceType.Serial;
+    return DeviceType.Undefined;
+}
+
+// PluggedType returns the type of V5 device connected to smart port (1-21).
+func PluggedType(port int) DeviceType {
+    return deviceTypeFrom(extern.get_plugged_type(smartPort(port)));
+}

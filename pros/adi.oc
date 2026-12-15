@@ -1,47 +1,141 @@
 package pros;
 
-extern i32 adi_port_set_config(u8 port, i32 config);
-extern i32 adi_port_get_value(u8 port);
-extern i32 adi_port_set_value(u8 port, i32 value);
-extern i32 adi_analog_calibrate(u8 port);
-extern i32 adi_analog_read(u8 port);
-extern i32 adi_analog_read_calibrated(u8 port);
-extern i32 adi_analog_read_calibrated_HR(u8 port);
-extern i32 adi_digital_read(u8 port);
-extern i32 adi_digital_get_new_press(u8 port);
-extern i32 adi_digital_write(u8 port, bool value);
-extern i32 adi_motor_set(u8 port, i8 speed);
-extern i32 adi_motor_get(u8 port);
-extern i32 adi_motor_stop(u8 port);
-extern i32 adi_encoder_init(u8 port_top, u8 port_bottom, bool reverse);
-extern i32 adi_encoder_get(i32 enc);
-extern i32 adi_encoder_reset(i32 enc);
-extern i32 adi_encoder_shutdown(i32 enc);
-extern i32 adi_ultrasonic_init(u8 port_ping, u8 port_echo);
-extern i32 adi_ultrasonic_get(i32 ult);
-extern i32 adi_ultrasonic_shutdown(i32 ult);
+extern i32 ext_adi_port_get_config(u8 smart_port, u8 adi_port);
+extern i32 ext_adi_port_get_value(u8 smart_port, u8 adi_port);
+extern i32 ext_adi_port_set_config(u8 smart_port, u8 adi_port, i32 config);
+extern i32 ext_adi_port_set_value(u8 smart_port, u8 adi_port, i32 value);
+extern i32 ext_adi_analog_calibrate(u8 smart_port, u8 adi_port);
+extern i32 ext_adi_analog_read(u8 smart_port, u8 adi_port);
+extern i32 ext_adi_analog_read_calibrated(u8 smart_port, u8 adi_port);
+extern i32 ext_adi_analog_read_calibrated_HR(u8 smart_port, u8 adi_port);
+extern i32 ext_adi_digital_read(u8 smart_port, u8 adi_port);
+extern i32 ext_adi_digital_get_new_press(u8 smart_port, u8 adi_port);
+extern i32 ext_adi_digital_write(u8 smart_port, u8 adi_port, bool value);
+extern i32 ext_adi_motor_set(u8 smart_port, u8 adi_port, i8 speed);
+extern i32 ext_adi_motor_get(u8 smart_port, u8 adi_port);
+extern i32 ext_adi_motor_stop(u8 smart_port, u8 adi_port);
+extern i32 ext_adi_encoder_init(u8 smart_port, u8 port_top, u8 port_bottom, bool reverse);
+extern i32 ext_adi_encoder_get(i32 enc);
+extern i32 ext_adi_encoder_reset(i32 enc);
+extern i32 ext_adi_encoder_shutdown(i32 enc);
+extern i32 ext_adi_ultrasonic_init(u8 smart_port, u8 port_ping, u8 port_echo);
+extern i32 ext_adi_ultrasonic_get(i32 ult);
+extern i32 ext_adi_ultrasonic_shutdown(i32 ult);
+extern i32 ext_adi_gyro_init(u8 smart_port, u8 adi_port, f64 multiplier);
+extern f64 ext_adi_gyro_get(i32 gyro);
+extern i32 ext_adi_gyro_reset(i32 gyro);
+extern i32 ext_adi_gyro_shutdown(i32 gyro);
+extern i32 ext_adi_potentiometer_init(u8 smart_port, u8 adi_port, i32 pot_type);
+extern f64 ext_adi_potentiometer_get_angle(i32 pot);
+extern i32 ext_adi_led_init(u8 smart_port, u8 adi_port);
+extern i32 ext_adi_led_clear_all(i32 led, buffer<u32> buf, u32 length);
+extern i32 ext_adi_led_set(i32 led, buffer<u32> buf, u32 length);
+extern i32 ext_adi_led_set_all(i32 led, buffer<u32> buf, u32 length, u32 color);
+extern i32 ext_adi_led_set_pixel(i32 led, buffer<u32> buf, u32 length, u32 color, u32 pixel_pos);
+extern i32 ext_adi_led_clear_pixel(i32 led, buffer<u32> buf, u32 length, u32 pixel_pos);
 
-// adi_port_config_e_t values used here.
-func adiAnalogIn() i32 { return 0; }
-func adiDigitalIn() i32 { return 2; }
-func adiDigitalOut() i32 { return 3; }
-func adiLegacyPwm() i32 { return 13; }
+// InternalAdiPort is PROS's smart-port ID for the brain's built-in 3-wire ports.
+InternalAdiPort: const u8 = 22;
+
+// AdiPortConfig is adi_port_config_e_t.
+enum AdiPortConfig {
+    AnalogIn,
+    AnalogOut,
+    DigitalIn,
+    DigitalOut,
+    LegacyGyro,
+    LegacyServo,
+    LegacyPwm,
+    LegacyEncoder,
+    LegacyUltrasonic,
+    Undefined,
+    Error,
+}
+
+func (c AdiPortConfig) raw() i32 {
+    match (c) {
+        AdiPortConfig.AnalogIn => return 0;
+        AdiPortConfig.AnalogOut => return 1;
+        AdiPortConfig.DigitalIn => return 2;
+        AdiPortConfig.DigitalOut => return 3;
+        AdiPortConfig.LegacyGyro => return 10;
+        AdiPortConfig.LegacyServo => return 12;
+        AdiPortConfig.LegacyPwm => return 13;
+        AdiPortConfig.LegacyEncoder => return 14;
+        AdiPortConfig.LegacyUltrasonic => return 15;
+        AdiPortConfig.Undefined => return 255;
+        AdiPortConfig.Error => return ErrInt->i32;
+    }
+    return 255;
+}
+
+func adiPortConfigFrom(value i32) AdiPortConfig {
+    if (value == 0) return AdiPortConfig.AnalogIn;
+    if (value == 1) return AdiPortConfig.AnalogOut;
+    if (value == 2) return AdiPortConfig.DigitalIn;
+    if (value == 3) return AdiPortConfig.DigitalOut;
+    if (value == 10) return AdiPortConfig.LegacyGyro;
+    if (value == 12) return AdiPortConfig.LegacyServo;
+    if (value == 13) return AdiPortConfig.LegacyPwm;
+    if (value == 14) return AdiPortConfig.LegacyEncoder;
+    if (value == 15) return AdiPortConfig.LegacyUltrasonic;
+    if (value == 255) return AdiPortConfig.Undefined;
+    return AdiPortConfig.Error;
+}
+
+// AdiPotentiometerType is adi_potentiometer_type_e_t.
+enum AdiPotentiometerType {
+    Edr, // Original red potentiometer (0-250 degrees)
+    V2,  // V2 potentiometer (0-333 degrees)
+}
+
+func (t AdiPotentiometerType) raw() i32 {
+    match (t) {
+        AdiPotentiometerType.Edr => return 0;
+        AdiPotentiometerType.V2 => return 1;
+    }
+    return 0;
+}
 
 // ADI ports below are given as 1-8 or as a character 'a'-'h' / 'A'-'H'.
+// Ext constructors take (smartPort, adiPort, ...) for a 3-Wire Expander on smartPort (1-21).
+
+// AdiPort provides raw access to any ADI port on the brain or an expander.
+struct AdiPort { smart u8; port u8; }
+
+func NewAdiPort(port int) AdiPort { return AdiPort{InternalAdiPort, adiPort(port)}; }
+func NewExtAdiPort(expanderPort, port int) AdiPort {
+    return AdiPort{smartPort(expanderPort), adiPort(port)};
+}
+
+func (p AdiPort) Config() AdiPortConfig {
+    return adiPortConfigFrom(extern.ext_adi_port_get_config(p.smart, p.port));
+}
+func (p AdiPort) SetConfig(config AdiPortConfig) bool {
+    return ok(extern.ext_adi_port_set_config(p.smart, p.port, config.raw()));
+}
+func (p AdiPort) Value() int { return extern.ext_adi_port_get_value(p.smart, p.port)->int; }
+func (p AdiPort) SetValue(value int) bool {
+    return ok(extern.ext_adi_port_set_value(p.smart, p.port, value->i32));
+}
 
 // AdiDigitalOut drives a three-wire digital output: a solenoid, an LED, etc.
-struct AdiDigitalOut { port u8; state bool; }
+struct AdiDigitalOut { smart u8; port u8; state bool; }
 
 func NewAdiDigitalOut(port int, initial bool) AdiDigitalOut {
-    out := AdiDigitalOut{adiPort(port), initial};
-    extern.adi_port_set_config(out.port, adiDigitalOut());
-    extern.adi_digital_write(out.port, initial);
+    return NewExtAdiDigitalOut(InternalAdiPort->int, port, initial);
+}
+
+func NewExtAdiDigitalOut(expanderPort, port int, initial bool) AdiDigitalOut {
+    out := AdiDigitalOut{smartPort(expanderPort), adiPort(port), initial};
+    extern.ext_adi_port_set_config(out.smart, out.port, AdiPortConfig.DigitalOut.raw());
+    extern.ext_adi_digital_write(out.smart, out.port, initial);
     return out;
 }
 
 func (o *AdiDigitalOut) Set(value bool) bool {
     o.state = value;
-    return ok(extern.adi_digital_write(o.port, value));
+    return ok(extern.ext_adi_digital_write(o.smart, o.port, value));
 }
 
 // Toggle inverts the output and returns the new state.
@@ -56,50 +150,67 @@ func (o *AdiDigitalOut) State() bool { return o.state; }
 type Pneumatic = AdiDigitalOut;
 
 func NewPneumatic(port int, extended bool) Pneumatic { return NewAdiDigitalOut(port, extended); }
+func NewExtPneumatic(expanderPort, port int, extended bool) Pneumatic {
+    return NewExtAdiDigitalOut(expanderPort, port, extended);
+}
 
 // AdiDigitalIn reads a three-wire digital input such as a bumper or limit switch.
-struct AdiDigitalIn { port u8; }
+struct AdiDigitalIn { smart u8; port u8; }
 
 func NewAdiDigitalIn(port int) AdiDigitalIn {
-    input := AdiDigitalIn{adiPort(port)};
-    extern.adi_port_set_config(input.port, adiDigitalIn());
+    return NewExtAdiDigitalIn(InternalAdiPort->int, port);
+}
+
+func NewExtAdiDigitalIn(expanderPort, port int) AdiDigitalIn {
+    input := AdiDigitalIn{smartPort(expanderPort), adiPort(port)};
+    extern.ext_adi_port_set_config(input.smart, input.port, AdiPortConfig.DigitalIn.raw());
     return input;
 }
 
-func (i AdiDigitalIn) Get() bool { return extern.adi_digital_read(i.port) == 1; }
+func (i AdiDigitalIn) Get() bool { return extern.ext_adi_digital_read(i.smart, i.port) == 1; }
 
 // NewPress reports a press only once until release (tracked per task by PROS).
-func (i AdiDigitalIn) NewPress() bool { return extern.adi_digital_get_new_press(i.port) == 1; }
+func (i AdiDigitalIn) NewPress() bool {
+    return extern.ext_adi_digital_get_new_press(i.smart, i.port) == 1;
+}
 
 // AdiAnalogIn reads a three-wire analog input: potentiometer, line sensor, etc.
-struct AdiAnalogIn { port u8; }
+struct AdiAnalogIn { smart u8; port u8; }
 
 func NewAdiAnalogIn(port int) AdiAnalogIn {
-    input := AdiAnalogIn{adiPort(port)};
-    extern.adi_port_set_config(input.port, adiAnalogIn());
+    return NewExtAdiAnalogIn(InternalAdiPort->int, port);
+}
+
+func NewExtAdiAnalogIn(expanderPort, port int) AdiAnalogIn {
+    input := AdiAnalogIn{smartPort(expanderPort), adiPort(port)};
+    extern.ext_adi_port_set_config(input.smart, input.port, AdiPortConfig.AnalogIn.raw());
     return input;
 }
 
 // Calibrate samples the input for about 500 ms and returns the baseline.
-func (i AdiAnalogIn) Calibrate() int { return extern.adi_analog_calibrate(i.port)->int; }
+func (i AdiAnalogIn) Calibrate() int { return extern.ext_adi_analog_calibrate(i.smart, i.port)->int; }
 
 // Get returns the raw 12-bit reading, 0-4095.
-func (i AdiAnalogIn) Get() int { return extern.adi_analog_read(i.port)->int; }
+func (i AdiAnalogIn) Get() int { return extern.ext_adi_analog_read(i.smart, i.port)->int; }
 
 // Calibrated returns the reading minus the Calibrate baseline.
-func (i AdiAnalogIn) Calibrated() int { return extern.adi_analog_read_calibrated(i.port)->int; }
+func (i AdiAnalogIn) Calibrated() int {
+    return extern.ext_adi_analog_read_calibrated(i.smart, i.port)->int;
+}
 
 // CalibratedHR returns a 16-bit calibrated reading for integrating sensors.
 func (i AdiAnalogIn) CalibratedHR() int {
-    return extern.adi_analog_read_calibrated_HR(i.port)->int;
+    return extern.ext_adi_analog_read_calibrated_HR(i.smart, i.port)->int;
 }
 
 // AdiMotor is a legacy 393 motor (through a motor controller 29) or servo.
-struct AdiMotor { port u8; }
+struct AdiMotor { smart u8; port u8; }
 
-func NewAdiMotor(port int) AdiMotor {
-    m := AdiMotor{adiPort(port)};
-    extern.adi_port_set_config(m.port, adiLegacyPwm());
+func NewAdiMotor(port int) AdiMotor { return NewExtAdiMotor(InternalAdiPort->int, port); }
+
+func NewExtAdiMotor(expanderPort, port int) AdiMotor {
+    m := AdiMotor{smartPort(expanderPort), adiPort(port)};
+    extern.ext_adi_port_set_config(m.smart, m.port, AdiPortConfig.LegacyPwm.raw());
     return m;
 }
 
@@ -107,33 +218,119 @@ func NewAdiMotor(port int) AdiMotor {
 func (m AdiMotor) Set(speed int) bool {
     if (speed > 127) speed = 127;
     if (speed < -127) speed = -127;
-    return ok(extern.adi_motor_set(m.port, speed->i8));
+    return ok(extern.ext_adi_motor_set(m.smart, m.port, speed->i8));
 }
 
-func (m AdiMotor) Get() int { return extern.adi_motor_get(m.port)->int; }
-func (m AdiMotor) Stop() bool { return ok(extern.adi_motor_stop(m.port)); }
+func (m AdiMotor) Get() int { return extern.ext_adi_motor_get(m.smart, m.port)->int; }
+func (m AdiMotor) Stop() bool { return ok(extern.ext_adi_motor_stop(m.smart, m.port)); }
 
 // AdiEncoder is a legacy quadrature encoder on two adjacent ports.
 struct AdiEncoder { handle i32; }
 
 // NewAdiEncoder takes the top and bottom ports (top must be odd: A, C, E, G).
 func NewAdiEncoder(top, bottom int, reversed bool) AdiEncoder {
-    return AdiEncoder{extern.adi_encoder_init(adiPort(top), adiPort(bottom), reversed)};
+    return NewExtAdiEncoder(InternalAdiPort->int, top, bottom, reversed);
+}
+
+func NewExtAdiEncoder(expanderPort, top, bottom int, reversed bool) AdiEncoder {
+    return AdiEncoder{extern.ext_adi_encoder_init(smartPort(expanderPort), adiPort(top), adiPort(bottom), reversed)};
 }
 
 // Get returns ticks; there are 360 per revolution.
-func (e AdiEncoder) Get() int { return extern.adi_encoder_get(e.handle)->int; }
-func (e AdiEncoder) Reset() bool { return ok(extern.adi_encoder_reset(e.handle)); }
-func (e AdiEncoder) Shutdown() bool { return ok(extern.adi_encoder_shutdown(e.handle)); }
+func (e AdiEncoder) Get() int { return extern.ext_adi_encoder_get(e.handle)->int; }
+func (e AdiEncoder) Reset() bool { return ok(extern.ext_adi_encoder_reset(e.handle)); }
+func (e AdiEncoder) Shutdown() bool { return ok(extern.ext_adi_encoder_shutdown(e.handle)); }
 
 // AdiUltrasonic is a legacy ultrasonic rangefinder.
 struct AdiUltrasonic { handle i32; }
 
 // NewAdiUltrasonic takes the ping (output, odd port) and echo (input) ports.
 func NewAdiUltrasonic(ping, echo int) AdiUltrasonic {
-    return AdiUltrasonic{extern.adi_ultrasonic_init(adiPort(ping), adiPort(echo))};
+    return NewExtAdiUltrasonic(InternalAdiPort->int, ping, echo);
+}
+
+func NewExtAdiUltrasonic(expanderPort, ping, echo int) AdiUltrasonic {
+    return AdiUltrasonic{extern.ext_adi_ultrasonic_init(smartPort(expanderPort), adiPort(ping), adiPort(echo))};
 }
 
 // Get returns centimetres, or 0 when nothing is in range.
-func (u AdiUltrasonic) Get() int { return extern.adi_ultrasonic_get(u.handle)->int; }
-func (u AdiUltrasonic) Shutdown() bool { return ok(extern.adi_ultrasonic_shutdown(u.handle)); }
+func (u AdiUltrasonic) Get() int { return extern.ext_adi_ultrasonic_get(u.handle)->int; }
+func (u AdiUltrasonic) Shutdown() bool { return ok(extern.ext_adi_ultrasonic_shutdown(u.handle)); }
+
+// AdiGyro is a legacy yaw-rate gyroscope.
+struct AdiGyro { handle i32; }
+
+// NewAdiGyro initializes a gyro and starts a ~1300 ms calibration if not yet configured.
+func NewAdiGyro(port int, multiplier float) AdiGyro {
+    return NewExtAdiGyro(InternalAdiPort->int, port, multiplier);
+}
+
+func NewExtAdiGyro(expanderPort, port int, multiplier float) AdiGyro {
+    return AdiGyro{extern.ext_adi_gyro_init(smartPort(expanderPort), adiPort(port), multiplier)};
+}
+
+// Get returns the angle in tenths of a degree (3600 per full rotation when multiplier is 1).
+func (g AdiGyro) Get() float { return extern.ext_adi_gyro_get(g.handle); }
+func (g AdiGyro) Reset() bool { return ok(extern.ext_adi_gyro_reset(g.handle)); }
+func (g AdiGyro) Shutdown() bool { return ok(extern.ext_adi_gyro_shutdown(g.handle)); }
+
+// AdiPotentiometer is a legacy VEX EDR or V2 potentiometer.
+struct AdiPotentiometer { handle i32; }
+
+func NewAdiPotentiometer(port int, potType AdiPotentiometerType) AdiPotentiometer {
+    return NewExtAdiPotentiometer(InternalAdiPort->int, port, potType);
+}
+
+func NewExtAdiPotentiometer(expanderPort, port int, potType AdiPotentiometerType) AdiPotentiometer {
+    return AdiPotentiometer{extern.ext_adi_potentiometer_init(smartPort(expanderPort), adiPort(port), potType.raw())};
+}
+
+// Angle returns the potentiometer angle in degrees (0-250 for EDR, 0-333 for V2).
+func (p AdiPotentiometer) Angle() float { return extern.ext_adi_potentiometer_get_angle(p.handle); }
+
+// AdiLed drives a WS2812B addressable LED strip on an ADI port.
+// Keep in a variable and call methods through a pointer receiver.
+struct AdiLed { handle i32; pixels []u32; }
+
+func NewAdiLed(port, length int) AdiLed {
+    return NewExtAdiLed(InternalAdiPort->int, port, length);
+}
+
+func NewExtAdiLed(expanderPort, port, length int) AdiLed {
+    handle := extern.ext_adi_led_init(smartPort(expanderPort), adiPort(port));
+    pixels: []u32;
+    for (i := 0; i < length; i++) { pixels.append(0); }
+    return AdiLed{handle, pixels};
+}
+
+func (l *AdiLed) Len() int { return len(l.pixels); }
+
+// Update sends the current pixel buffer to the LED strip.
+func (l *AdiLed) Update() bool {
+    if (len(l.pixels) == 0) return true;
+    return ok(extern.ext_adi_led_set(l.handle, l.pixels.data, len(l.pixels)->u32));
+}
+
+// SetAll fills the buffer with color (0x00RRGGBB) and updates the strip.
+func (l *AdiLed) SetAll(color u32) bool {
+    if (len(l.pixels) == 0) return true;
+    return ok(extern.ext_adi_led_set_all(l.handle, l.pixels.data, len(l.pixels)->u32, color));
+}
+
+// SetPixel sets a single pixel (0-indexed) to color and updates the strip.
+func (l *AdiLed) SetPixel(index int, color u32) bool {
+    if (index < 0 || index >= len(l.pixels)) return false;
+    return ok(extern.ext_adi_led_set_pixel(l.handle, l.pixels.data, len(l.pixels)->u32, color, index->u32));
+}
+
+// ClearAll clears the entire LED strip.
+func (l *AdiLed) ClearAll() bool {
+    if (len(l.pixels) == 0) return true;
+    return ok(extern.ext_adi_led_clear_all(l.handle, l.pixels.data, len(l.pixels)->u32));
+}
+
+// ClearPixel turns off a single pixel (0-indexed).
+func (l *AdiLed) ClearPixel(index int) bool {
+    if (index < 0 || index >= len(l.pixels)) return false;
+    return ok(extern.ext_adi_led_clear_pixel(l.handle, l.pixels.data, len(l.pixels)->u32, index->u32));
+}

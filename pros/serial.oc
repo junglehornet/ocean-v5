@@ -1,0 +1,78 @@
+package pros;
+
+extern i32 serial_enable(u8 port);
+extern i32 serial_set_baudrate(u8 port, i32 baudrate);
+extern i32 serial_flush(u8 port);
+extern i32 serial_get_read_avail(u8 port);
+extern i32 serial_get_write_free(u8 port);
+extern i32 serial_peek_byte(u8 port);
+extern i32 serial_read_byte(u8 port);
+extern i32 serial_read(u8 port, buffer<u8> buf, i32 length);
+extern i32 serial_write_byte(u8 port, u8 value);
+extern i32 serial_write(u8 port, buffer<u8> buf, i32 length);
+
+// Serial is a V5 generic RS-485 UART serial connection on a smart port.
+struct Serial { port u8; }
+
+// NewSerial enables generic serial on port (1-21) and sets its baudrate.
+func NewSerial(port, baudrate int) Serial {
+    s := Serial{smartPort(port)};
+    extern.serial_enable(s.port);
+    extern.serial_set_baudrate(s.port, baudrate->i32);
+    return s;
+}
+
+// NewSerialRaw returns a Serial handle without calling enable or set_baudrate.
+func NewSerialRaw(port int) Serial { return Serial{smartPort(port)}; }
+
+func (s Serial) Port() int { return s.port->int; }
+
+func (s Serial) Enable() bool { return ok(extern.serial_enable(s.port)); }
+
+func (s Serial) SetBaudrate(baudrate int) bool {
+    return ok(extern.serial_set_baudrate(s.port, baudrate->i32));
+}
+
+func (s Serial) Flush() bool { return ok(extern.serial_flush(s.port)); }
+
+// ReadAvail returns the number of bytes available in the input FIFO, or ErrInt.
+func (s Serial) ReadAvail() int { return extern.serial_get_read_avail(s.port)->int; }
+
+// WriteFree returns the number of free bytes in the output FIFO, or ErrInt.
+func (s Serial) WriteFree() int { return extern.serial_get_write_free(s.port)->int; }
+
+// PeekByte returns the next unread byte without removing it, -1 if empty, or ErrInt.
+func (s Serial) PeekByte() int { return extern.serial_peek_byte(s.port)->int; }
+
+// ReadByte reads and removes the next byte, -1 if empty, or ErrInt.
+func (s Serial) ReadByte() int { return extern.serial_read_byte(s.port)->int; }
+
+// Read reads up to maxBytes currently available bytes without blocking.
+func (s Serial) Read(maxBytes int) []u8 {
+    if (maxBytes <= 0) return {};
+    buf := [maxBytes]u8;
+    n := extern.serial_read(s.port, buf.data, maxBytes->i32)->int;
+    if (n <= 0 || IsErr(n)) return {};
+    if (n > maxBytes) n = maxBytes;
+    out: []u8;
+    for (i := 0; i < n; i++) { out.append(buf[i]); }
+    return out;
+}
+
+// WriteByte writes one byte and returns the number of bytes written (or ErrInt).
+func (s Serial) WriteByte(value u8) int { return extern.serial_write_byte(s.port, value)->int; }
+
+// Write writes data and returns the number of bytes written (or ErrInt).
+func (s Serial) Write(data []u8) int {
+    if (len(data) == 0) return 0;
+    return extern.serial_write(s.port, data.data, len(data)->i32)->int;
+}
+
+// WriteString writes text bytes and returns the number of bytes written (or ErrInt).
+func (s Serial) WriteString(text string) int {
+    if (len(text) == 0) return 0;
+    raw := text -> ([]i8);
+    buf := [len(raw)]u8;
+    for (i := 0; i < len(raw); i++) { buf[i] = raw[i]->u8; }
+    return extern.serial_write(s.port, buf.data, len(raw)->i32)->int;
+}

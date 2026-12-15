@@ -1,0 +1,400 @@
+package lvgl;
+
+// Label
+extern *void lv_label_create(*void parent);
+extern void lv_label_set_text(*void obj, buffer<const i8> text);
+extern buffer<const i8> lv_label_get_text(*const void obj);
+extern void lv_label_set_long_mode(*void obj, i32 mode);
+
+// Button
+extern *void lv_button_create(*void parent);
+
+// Bar
+extern *void lv_bar_create(*void parent);
+extern void lv_bar_set_value(*void obj, i32 value, i32 anim);
+extern void lv_bar_set_start_value(*void obj, i32 start_value, i32 anim);
+extern void lv_bar_set_range(*void obj, i32 min, i32 max);
+extern i32 lv_bar_get_value(*const void obj);
+
+// Slider
+extern *void lv_slider_create(*void parent);
+extern void lv_slider_set_value(*void obj, i32 value, i32 anim);
+extern void lv_slider_set_range(*void obj, i32 min, i32 max);
+extern i32 lv_slider_get_value(*const void obj);
+extern bool lv_slider_is_dragged(*const void obj);
+
+// Arc
+extern *void lv_arc_create(*void parent);
+extern void lv_arc_set_value(*void obj, i32 value);
+extern void lv_arc_set_range(*void obj, i32 min, i32 max);
+extern void lv_arc_set_angles(*void obj, i32 start, i32 end);
+extern void lv_arc_set_bg_angles(*void obj, i32 start, i32 end);
+extern void lv_arc_set_rotation(*void obj, i32 rotation);
+extern i32 lv_arc_get_value(*const void obj);
+
+// Switch
+extern *void lv_switch_create(*void parent);
+
+// Checkbox
+extern *void lv_checkbox_create(*void parent);
+extern void lv_checkbox_set_text(*void obj, buffer<const i8> txt);
+extern buffer<const i8> lv_checkbox_get_text(*const void obj);
+
+// Dropdown
+extern *void lv_dropdown_create(*void parent);
+extern void lv_dropdown_set_options(*void obj, buffer<const i8> options);
+extern void lv_dropdown_add_option(*void obj, buffer<const i8> option, u32 pos);
+extern void lv_dropdown_clear_options(*void obj);
+extern void lv_dropdown_set_selected(*void obj, u32 sel_opt);
+extern u32 lv_dropdown_get_selected(*const void obj);
+extern void lv_dropdown_get_selected_str(*const void obj, buffer<i8> buf, u32 buf_size);
+
+// Roller
+extern *void lv_roller_create(*void parent);
+extern void lv_roller_set_options(*void obj, buffer<const i8> options, i32 mode);
+extern void lv_roller_set_selected(*void obj, u32 sel_opt, i32 anim);
+extern void lv_roller_set_visible_row_count(*void obj, u32 row_cnt);
+extern u32 lv_roller_get_selected(*const void obj);
+extern void lv_roller_get_selected_str(*const void obj, buffer<i8> buf, u32 buf_size);
+
+// Tabview
+extern *void lv_tabview_create(*void parent);
+extern *void lv_tabview_add_tab(*void obj, buffer<const i8> name);
+extern void lv_tabview_rename_tab(*void obj, u32 idx, buffer<const i8> new_name);
+extern void lv_tabview_set_active(*void obj, u32 idx, i32 anim_en);
+extern void lv_tabview_set_tab_bar_position(*void obj, u32 dir);
+extern void lv_tabview_set_tab_bar_size(*void obj, i32 size);
+extern u32 lv_tabview_get_tab_count(*void obj);
+extern u32 lv_tabview_get_tab_active(*void obj);
+extern *void lv_tabview_get_content(*void obj);
+extern *void lv_tabview_get_tab_bar(*void obj);
+
+// Chart
+extern *void lv_chart_create(*void parent);
+extern void lv_chart_set_type(*void obj, i32 kind);
+extern void lv_chart_set_point_count(*void obj, u32 cnt);
+extern void lv_chart_set_range(*void obj, i32 axis, i32 min, i32 max);
+extern void lv_chart_set_div_line_count(*void obj, u8 hdiv, u8 vdiv);
+extern *void lv_chart_add_series(*void obj, Color color, i32 axis);
+extern void lv_chart_set_next_value(*void obj, *void ser, i32 value);
+extern void lv_chart_set_all_value(*void obj, *void ser, i32 value);
+extern void lv_chart_refresh(*void obj);
+
+// LED
+extern *void lv_led_create(*void parent);
+extern void lv_led_set_color(*void led, Color color);
+extern void lv_led_set_brightness(*void led, u8 bright);
+extern void lv_led_on(*void led);
+extern void lv_led_off(*void led);
+extern void lv_led_toggle(*void led);
+extern u8 lv_led_get_brightness(*const void obj);
+
+// Spinner
+extern *void lv_spinner_create(*void parent);
+extern void lv_spinner_set_anim_params(*void obj, u32 t, u32 angle);
+
+// Table
+extern *void lv_table_create(*void parent);
+extern void lv_table_set_cell_value(*void obj, u32 row, u32 col, buffer<const i8> txt);
+extern void lv_table_set_row_count(*void obj, u32 row_cnt);
+extern void lv_table_set_column_count(*void obj, u32 col_cnt);
+extern void lv_table_set_column_width(*void obj, u32 col_id, i32 w);
+
+// List
+extern *void lv_list_create(*void parent);
+extern *void lv_list_add_text(*void list, buffer<const i8> txt);
+extern *void lv_list_add_button(*void list, *const void icon, buffer<const i8> txt);
+extern buffer<const i8> lv_list_get_button_text(*void list, *void btn);
+
+// Textarea
+extern *void lv_textarea_create(*void parent);
+extern void lv_textarea_set_text(*void obj, buffer<const i8> txt);
+extern void lv_textarea_add_text(*void obj, buffer<const i8> txt);
+extern void lv_textarea_set_placeholder_text(*void obj, buffer<const i8> txt);
+extern buffer<const i8> lv_textarea_get_text(*const void obj);
+extern void lv_textarea_set_one_line(*void obj, bool en);
+
+// Msgbox
+extern *void lv_msgbox_create(*void parent);
+extern *void lv_msgbox_add_title(*void obj, buffer<const i8> title);
+extern *void lv_msgbox_add_text(*void obj, buffer<const i8> text);
+extern *void lv_msgbox_add_footer_button(*void obj, buffer<const i8> text);
+extern *void lv_msgbox_add_close_button(*void obj);
+extern void lv_msgbox_close(*void mbox);
+
+func animFlag(anim bool) i32 { return anim ? 1 : 0; }
+
+// LabelLongMode is lv_label_long_mode_t.
+enum LabelLongMode { Wrap, Dot, Scroll, ScrollCircular, Clip, }
+
+func (m LabelLongMode) raw() i32 {
+    match (m) {
+        LabelLongMode.Wrap => return 0;
+        LabelLongMode.Dot => return 1;
+        LabelLongMode.Scroll => return 2;
+        LabelLongMode.ScrollCircular => return 3;
+        LabelLongMode.Clip => return 4;
+    }
+    return 0;
+}
+
+// NewLabel creates a label widget with initial text.
+func NewLabel(parent Obj, text string) Obj {
+    lbl := Obj{extern.lv_label_create(parent.ptr)};
+    lbl.SetText(text);
+    return lbl;
+}
+
+func (o Obj) SetText(text string) {
+    bytes := cstr(text);
+    extern.lv_label_set_text(o.ptr, bytes.data);
+}
+
+func (o Obj) Text() string { return fromCstr(extern.lv_label_get_text(o.ptr)); }
+
+func (o Obj) SetLabelLongMode(mode LabelLongMode) {
+    extern.lv_label_set_long_mode(o.ptr, mode.raw());
+}
+
+// NewButton creates a clickable button widget.
+func NewButton(parent Obj) Obj { return Obj{extern.lv_button_create(parent.ptr)}; }
+
+// NewLabeledButton creates a button with a centered child label and returns (button, label).
+func NewLabeledButton(parent Obj, text string) (Obj, Obj) {
+    btn := NewButton(parent);
+    lbl := NewLabel(btn, text);
+    lbl.Center();
+    return btn, lbl;
+}
+
+// Bar
+func NewBar(parent Obj) Obj { return Obj{extern.lv_bar_create(parent.ptr)}; }
+func (o Obj) BarSetValue(value int, anim bool) { extern.lv_bar_set_value(o.ptr, value->i32, animFlag(anim)); }
+func (o Obj) BarSetStartValue(value int, anim bool) { extern.lv_bar_set_start_value(o.ptr, value->i32, animFlag(anim)); }
+func (o Obj) BarSetRange(min, max int) { extern.lv_bar_set_range(o.ptr, min->i32, max->i32); }
+func (o Obj) BarValue() int { return extern.lv_bar_get_value(o.ptr)->int; }
+
+// Slider
+func NewSlider(parent Obj) Obj { return Obj{extern.lv_slider_create(parent.ptr)}; }
+func (o Obj) SliderSetValue(value int, anim bool) { extern.lv_slider_set_value(o.ptr, value->i32, animFlag(anim)); }
+func (o Obj) SliderSetRange(min, max int) { extern.lv_slider_set_range(o.ptr, min->i32, max->i32); }
+func (o Obj) SliderValue() int { return extern.lv_slider_get_value(o.ptr)->int; }
+func (o Obj) SliderIsDragged() bool { return extern.lv_slider_is_dragged(o.ptr); }
+
+// Arc
+func NewArc(parent Obj) Obj { return Obj{extern.lv_arc_create(parent.ptr)}; }
+func (o Obj) ArcSetValue(value int) { extern.lv_arc_set_value(o.ptr, value->i32); }
+func (o Obj) ArcSetRange(min, max int) { extern.lv_arc_set_range(o.ptr, min->i32, max->i32); }
+func (o Obj) ArcSetAngles(start, end int) { extern.lv_arc_set_angles(o.ptr, start->i32, end->i32); }
+func (o Obj) ArcSetBgAngles(start, end int) { extern.lv_arc_set_bg_angles(o.ptr, start->i32, end->i32); }
+func (o Obj) ArcSetRotation(deg int) { extern.lv_arc_set_rotation(o.ptr, deg->i32); }
+func (o Obj) ArcValue() int { return extern.lv_arc_get_value(o.ptr)->int; }
+
+// Switch (read/set state with IsChecked() / SetChecked(bool))
+func NewSwitch(parent Obj) Obj { return Obj{extern.lv_switch_create(parent.ptr)}; }
+
+// Checkbox (read/set state with IsChecked() / SetChecked(bool))
+func NewCheckbox(parent Obj, text string) Obj {
+    cb := Obj{extern.lv_checkbox_create(parent.ptr)};
+    cb.CheckboxSetText(text);
+    return cb;
+}
+func (o Obj) CheckboxSetText(text string) {
+    bytes := cstr(text);
+    extern.lv_checkbox_set_text(o.ptr, bytes.data);
+}
+func (o Obj) CheckboxText() string { return fromCstr(extern.lv_checkbox_get_text(o.ptr)); }
+
+// Dropdown
+func NewDropdown(parent Obj, options string) Obj {
+    dd := Obj{extern.lv_dropdown_create(parent.ptr)};
+    if (len(options) > 0) dd.DropdownSetOptions(options);
+    return dd;
+}
+func (o Obj) DropdownSetOptions(options string) {
+    bytes := cstr(options);
+    extern.lv_dropdown_set_options(o.ptr, bytes.data);
+}
+func (o Obj) DropdownAddOption(option string, pos int) {
+    bytes := cstr(option);
+    extern.lv_dropdown_add_option(o.ptr, bytes.data, pos->u32);
+}
+func (o Obj) DropdownClearOptions() { extern.lv_dropdown_clear_options(o.ptr); }
+func (o Obj) DropdownSetSelected(index int) { extern.lv_dropdown_set_selected(o.ptr, index->u32); }
+func (o Obj) DropdownSelected() int { return extern.lv_dropdown_get_selected(o.ptr)->int; }
+func (o Obj) DropdownSelectedText(maxBytes int) string {
+    if (maxBytes <= 0) return "";
+    buf := [maxBytes]i8;
+    extern.lv_dropdown_get_selected_str(o.ptr, buf.data, maxBytes->u32);
+    n := 0;
+    for (; n < maxBytes && buf[n] != 0; n++) {}
+    return buf[0:n] -> string;
+}
+
+// Roller
+func NewRoller(parent Obj, options string, infinite bool) Obj {
+    r := Obj{extern.lv_roller_create(parent.ptr)};
+    bytes := cstr(options);
+    mode: i32 = infinite ? 1 : 0;
+    extern.lv_roller_set_options(r.ptr, bytes.data, mode);
+    return r;
+}
+func (o Obj) RollerSetSelected(index int, anim bool) {
+    extern.lv_roller_set_selected(o.ptr, index->u32, animFlag(anim));
+}
+func (o Obj) RollerSetVisibleRowCount(rows int) {
+    extern.lv_roller_set_visible_row_count(o.ptr, rows->u32);
+}
+func (o Obj) RollerSelected() int { return extern.lv_roller_get_selected(o.ptr)->int; }
+func (o Obj) RollerSelectedText(maxBytes int) string {
+    if (maxBytes <= 0) return "";
+    buf := [maxBytes]i8;
+    extern.lv_roller_get_selected_str(o.ptr, buf.data, maxBytes->u32);
+    n := 0;
+    for (; n < maxBytes && buf[n] != 0; n++) {}
+    return buf[0:n] -> string;
+}
+
+// Tabview
+func NewTabview(parent Obj) Obj { return Obj{extern.lv_tabview_create(parent.ptr)}; }
+func (o Obj) TabviewAddTab(name string) Obj {
+    bytes := cstr(name);
+    return Obj{extern.lv_tabview_add_tab(o.ptr, bytes.data)};
+}
+func (o Obj) TabviewRenameTab(index int, name string) {
+    bytes := cstr(name);
+    extern.lv_tabview_rename_tab(o.ptr, index->u32, bytes.data);
+}
+func (o Obj) TabviewSetActive(index int, anim bool) {
+    extern.lv_tabview_set_active(o.ptr, index->u32, animFlag(anim));
+}
+func (o Obj) TabviewSetBarPosition(dir u32) { extern.lv_tabview_set_tab_bar_position(o.ptr, dir); }
+func (o Obj) TabviewSetBarSize(size int) { extern.lv_tabview_set_tab_bar_size(o.ptr, size->i32); }
+func (o Obj) TabviewTabCount() int { return extern.lv_tabview_get_tab_count(o.ptr)->int; }
+func (o Obj) TabviewActive() int { return extern.lv_tabview_get_tab_active(o.ptr)->int; }
+func (o Obj) TabviewContent() Obj { return Obj{extern.lv_tabview_get_content(o.ptr)}; }
+func (o Obj) TabviewTabBar() Obj { return Obj{extern.lv_tabview_get_tab_bar(o.ptr)}; }
+
+// Chart
+enum ChartType { None, Line, Bar, Scatter, }
+
+func (t ChartType) raw() i32 {
+    match (t) {
+        ChartType.None => return 0;
+        ChartType.Line => return 1;
+        ChartType.Bar => return 2;
+        ChartType.Scatter => return 3;
+    }
+    return 1;
+}
+
+enum ChartAxis { PrimaryY, SecondaryY, PrimaryX, SecondaryX, }
+
+func (a ChartAxis) raw() i32 {
+    match (a) {
+        ChartAxis.PrimaryY => return 0;
+        ChartAxis.SecondaryY => return 1;
+        ChartAxis.PrimaryX => return 2;
+        ChartAxis.SecondaryX => return 4;
+    }
+    return 0;
+}
+
+struct ChartSeries { ptr *void; }
+
+func NewChart(parent Obj) Obj { return Obj{extern.lv_chart_create(parent.ptr)}; }
+func (o Obj) ChartSetType(kind ChartType) { extern.lv_chart_set_type(o.ptr, kind.raw()); }
+func (o Obj) ChartSetPointCount(count int) { extern.lv_chart_set_point_count(o.ptr, count->u32); }
+func (o Obj) ChartSetRange(axis ChartAxis, min, max int) {
+    extern.lv_chart_set_range(o.ptr, axis.raw(), min->i32, max->i32);
+}
+func (o Obj) ChartSetDivLineCount(hdiv, vdiv int) {
+    extern.lv_chart_set_div_line_count(o.ptr, hdiv->u8, vdiv->u8);
+}
+func (o Obj) ChartAddSeries(color Color, axis ChartAxis) ChartSeries {
+    return ChartSeries{extern.lv_chart_add_series(o.ptr, color, axis.raw())};
+}
+func (o Obj) ChartSetNextValue(series ChartSeries, value int) {
+    extern.lv_chart_set_next_value(o.ptr, series.ptr, value->i32);
+}
+func (o Obj) ChartSetAllValue(series ChartSeries, value int) {
+    extern.lv_chart_set_all_value(o.ptr, series.ptr, value->i32);
+}
+func (o Obj) ChartRefresh() { extern.lv_chart_refresh(o.ptr); }
+
+// LED
+func NewLed(parent Obj) Obj { return Obj{extern.lv_led_create(parent.ptr)}; }
+func (o Obj) LedSetColor(color Color) { extern.lv_led_set_color(o.ptr, color); }
+func (o Obj) LedSetBrightness(bright int) { extern.lv_led_set_brightness(o.ptr, bright->u8); }
+func (o Obj) LedOn() { extern.lv_led_on(o.ptr); }
+func (o Obj) LedOff() { extern.lv_led_off(o.ptr); }
+func (o Obj) LedToggle() { extern.lv_led_toggle(o.ptr); }
+func (o Obj) LedBrightness() int { return extern.lv_led_get_brightness(o.ptr)->int; }
+
+// Spinner
+func NewSpinner(parent Obj, animTimeMs, arcAngle int) Obj {
+    s := Obj{extern.lv_spinner_create(parent.ptr)};
+    extern.lv_spinner_set_anim_params(s.ptr, animTimeMs->u32, arcAngle->u32);
+    return s;
+}
+
+// Table
+func NewTable(parent Obj) Obj { return Obj{extern.lv_table_create(parent.ptr)}; }
+func (o Obj) TableSetCellValue(row, col int, text string) {
+    bytes := cstr(text);
+    extern.lv_table_set_cell_value(o.ptr, row->u32, col->u32, bytes.data);
+}
+func (o Obj) TableSetRowCount(rows int) { extern.lv_table_set_row_count(o.ptr, rows->u32); }
+func (o Obj) TableSetColumnCount(cols int) { extern.lv_table_set_column_count(o.ptr, cols->u32); }
+func (o Obj) TableSetColumnWidth(col, width int) { extern.lv_table_set_column_width(o.ptr, col->u32, width->i32); }
+
+// List
+func NewList(parent Obj) Obj { return Obj{extern.lv_list_create(parent.ptr)}; }
+func (o Obj) ListAddText(text string) Obj {
+    bytes := cstr(text);
+    return Obj{extern.lv_list_add_text(o.ptr, bytes.data)};
+}
+func (o Obj) ListAddButton(text string) Obj {
+    bytes := cstr(text);
+    return Obj{extern.lv_list_add_button(o.ptr, zero(*const void), bytes.data)};
+}
+func (o Obj) ListButtonText(btn Obj) string {
+    return fromCstr(extern.lv_list_get_button_text(o.ptr, btn.ptr));
+}
+
+// Textarea
+func NewTextarea(parent Obj) Obj { return Obj{extern.lv_textarea_create(parent.ptr)}; }
+func (o Obj) TextareaSetText(text string) {
+    bytes := cstr(text);
+    extern.lv_textarea_set_text(o.ptr, bytes.data);
+}
+func (o Obj) TextareaAddText(text string) {
+    bytes := cstr(text);
+    extern.lv_textarea_add_text(o.ptr, bytes.data);
+}
+func (o Obj) TextareaSetPlaceholder(text string) {
+    bytes := cstr(text);
+    extern.lv_textarea_set_placeholder_text(o.ptr, bytes.data);
+}
+func (o Obj) TextareaText() string { return fromCstr(extern.lv_textarea_get_text(o.ptr)); }
+func (o Obj) TextareaSetOneLine(oneLine bool) { extern.lv_textarea_set_one_line(o.ptr, oneLine); }
+
+// Msgbox
+func NewMsgbox(parent Obj, title, text string) Obj {
+    mb := Obj{extern.lv_msgbox_create(parent.ptr)};
+    if (len(title) > 0) {
+        t := cstr(title);
+        extern.lv_msgbox_add_title(mb.ptr, t.data);
+    }
+    if (len(text) > 0) {
+        body := cstr(text);
+        extern.lv_msgbox_add_text(mb.ptr, body.data);
+    }
+    return mb;
+}
+func (o Obj) MsgboxAddFooterButton(text string) Obj {
+    bytes := cstr(text);
+    return Obj{extern.lv_msgbox_add_footer_button(o.ptr, bytes.data)};
+}
+func (o Obj) MsgboxAddCloseButton() Obj { return Obj{extern.lv_msgbox_add_close_button(o.ptr)}; }
+func (o Obj) MsgboxClose() { extern.lv_msgbox_close(o.ptr); }

@@ -1,9 +1,11 @@
 // Package robot is an example PROS program written in Ocean. It exports the
 // C entry points PROS calls (initialize, autonomous, opcontrol, ...) with
-// `extern func`, and keeps the behaviour in ordinary Ocean functions.
+// `extern func`, builds an LVGL autonomous selector on the brain screen, and
+// keeps the behaviour in ordinary Ocean functions.
 package robot;
 
-import "ocean-v5/pros";
+import "github.com/junglehornet/ocean-v5/lvgl";
+import "github.com/junglehornet/ocean-v5/pros";
 
 struct Robot {
     left pros.MotorGroup;
@@ -12,9 +14,62 @@ struct Robot {
     clamp pros.Pneumatic;
     imu pros.Imu;
     master pros.Controller;
+    autonIndex int;
+    statusLabel lvgl.Obj;
+    batteryBar lvgl.Obj;
 }
 
 bot: Robot;
+
+// C callback invoked by LVGL when the autonomous selector button is clicked.
+extern func onAutonNext(rawEvent *void) {
+    _ = lvgl.EventFromPtr(rawEvent);
+    bot.autonIndex = (bot.autonIndex + 1) % 3;
+    updateGui();
+}
+
+func autonName(index int) string {
+    if (index == 0) return "Auton: Left Rush";
+    if (index == 1) return "Auton: Right Safe";
+    return "Auton: Skills";
+}
+
+func updateGui() {
+    if (!bot.statusLabel.IsValid()) return;
+    bot.statusLabel.SetText(autonName(bot.autonIndex));
+    battery: pros.Battery;
+    cap := battery.Capacity();
+    if (!pros.IsErrFloat(cap)) {
+        bot.batteryBar.BarSetValue(cap->int, false);
+    }
+}
+
+func setupGui() {
+    scr := lvgl.ScreenActive();
+    scr.SetBgColor(lvgl.ColorHex(0x121620), lvgl.PartMain);
+    scr.SetFlexFlow(lvgl.FlexFlow.Column);
+    scr.SetFlexAlign(lvgl.FlexAlign.Center, lvgl.FlexAlign.Center, lvgl.FlexAlign.Center);
+    scr.SetPadRow(14, lvgl.PartMain);
+
+    title := lvgl.NewLabel(scr, "Ocean V5 Robot");
+    title.SetTextColor(lvgl.ColorWhite(), lvgl.PartMain);
+
+    bot.statusLabel = lvgl.NewLabel(scr, autonName(bot.autonIndex));
+    bot.statusLabel.SetTextColor(lvgl.ColorCyan(), lvgl.PartMain);
+
+    btn, _ := lvgl.NewLabeledButton(scr, "Next Autonomous");
+    btn.SetSize(220, 48);
+    btn.SetBgColor(lvgl.ColorBlue(), lvgl.PartMain);
+    btn.SetRadius(10, lvgl.PartMain);
+    btn.AddEventCb(&extern.onAutonNext, lvgl.EventClicked, zero(*void));
+
+    bot.batteryBar = lvgl.NewBar(scr);
+    bot.batteryBar.SetSize(260, 18);
+    bot.batteryBar.BarSetRange(0, 100);
+    bot.batteryBar.SetBgColor(lvgl.ColorDarkGray(), lvgl.PartMain);
+    bot.batteryBar.SetBgColor(lvgl.ColorGreen(), lvgl.PartIndicator);
+    updateGui();
+}
 
 func setup() {
     bot.left = pros.NewMotorGroup(-1, -2, -3);
@@ -27,6 +82,7 @@ func setup() {
     bot.clamp = pros.NewPneumatic('A', false);
     bot.imu = pros.NewImu(10);
     bot.master = pros.Master();
+    setupGui();
     bot.imu.ResetBlocking();
 }
 
@@ -46,7 +102,9 @@ func driveFor(power, ms int) {
 func turnTo(target float) {
     timer := pros.NewTimer();
     for (i := 0; i < 300; i++) {
-        error := target - bot.imu.Heading();
+        euler := bot.imu.Euler();
+        heading := pros.IsErrFloat(euler.Yaw) ? bot.imu.Heading() : euler.Yaw;
+        error := target - heading;
         if (error > 180) error -= 360;
         if (error < -180) error += 360;
         if (error < 2 && error > -2) break;

@@ -10,12 +10,24 @@ extern u8 competition_is_disabled();
 extern u8 competition_is_connected();
 extern u8 competition_is_autonomous();
 
+extern i32 usd_is_installed();
+extern i32 usd_list_files(buffer<const i8> path, buffer<i8> buf, i32 len);
+
+// LcdCallback is lcd_btn_cb_fn_t: a C callback invoked when an LLEMU button is pressed.
+// Pass `&extern.myHandler` for an `extern func myHandler()`.
+type LcdCallback = extern func() void;
+
 extern bool lcd_initialize();
 extern bool lcd_is_initialized();
 extern bool lcd_shutdown();
-extern bool lcd_set_text(i16 line, buffer<i8> text);
+extern bool lcd_set_text(i16 line, buffer<const i8> text);
 extern bool lcd_clear();
 extern bool lcd_clear_line(i16 line);
+extern bool lcd_register_btn0_cb(LcdCallback cb);
+extern bool lcd_register_btn1_cb(LcdCallback cb);
+extern bool lcd_register_btn2_cb(LcdCallback cb);
+extern u8 lcd_read_buttons();
+extern void lcd_set_text_align(i32 alignment);
 
 // Battery reads the robot battery.
 struct Battery {}
@@ -40,6 +52,34 @@ func (c Competition) IsDisabled() bool { return extern.competition_is_disabled()
 func (c Competition) IsConnected() bool { return extern.competition_is_connected() != 0; }
 func (c Competition) IsAutonomous() bool { return extern.competition_is_autonomous() != 0; }
 
+// UsdInstalled reports whether a microSD card is inserted in the V5 brain.
+func UsdInstalled() bool { return extern.usd_is_installed() == 1; }
+
+// UsdListFiles lists the files in a directory on the microSD card (separated by
+// newlines). Use "/" for the root directory (do not prepend "/usd/"). Returns
+// an empty string on failure.
+func UsdListFiles(path string, maxBytes int) string {
+    if (maxBytes <= 0) return "";
+    p := cstr(path);
+    buf := [maxBytes]i8;
+    if (!ok(extern.usd_list_files(p.data, buf.data, maxBytes->i32))) return "";
+    n := 0;
+    for (; n < maxBytes && buf[n] != 0; n++) {}
+    return buf[0:n] -> string;
+}
+
+// LcdTextAlign is text_align_e_t: text alignment on LLEMU lines.
+enum LcdTextAlign { Left, Center, Right, }
+
+func (a LcdTextAlign) raw() i32 {
+    match (a) {
+        LcdTextAlign.Left => return 0;
+        LcdTextAlign.Center => return 1;
+        LcdTextAlign.Right => return 2;
+    }
+    return 0;
+}
+
 // Lcd is the PROS legacy LCD emulator (llemu) on the brain screen. It needs
 // the liblvgl template in the PROS project.
 struct Lcd {}
@@ -56,3 +96,24 @@ func (l Lcd) SetText(line int, text string) bool {
 
 func (l Lcd) Clear() bool { return extern.lcd_clear(); }
 func (l Lcd) ClearLine(line int) bool { return extern.lcd_clear_line(line->i16); }
+
+// RegisterLeftCallback registers a C callback for the left LLEMU button.
+func (l Lcd) RegisterLeftCallback(cb LcdCallback) bool { return extern.lcd_register_btn0_cb(cb); }
+
+// RegisterCenterCallback registers a C callback for the center LLEMU button.
+func (l Lcd) RegisterCenterCallback(cb LcdCallback) bool { return extern.lcd_register_btn1_cb(cb); }
+
+// RegisterRightCallback registers a C callback for the right LLEMU button.
+func (l Lcd) RegisterRightCallback(cb LcdCallback) bool { return extern.lcd_register_btn2_cb(cb); }
+
+// ReadButtons returns the 3-bit button mask (4 = left, 2 = center, 1 = right).
+func (l Lcd) ReadButtons() int { return extern.lcd_read_buttons()->int; }
+
+func (l Lcd) LeftPressed() bool { return (extern.lcd_read_buttons() & 4) != 0; }
+func (l Lcd) CenterPressed() bool { return (extern.lcd_read_buttons() & 2) != 0; }
+func (l Lcd) RightPressed() bool { return (extern.lcd_read_buttons() & 1) != 0; }
+
+// SetTextAlign sets the horizontal alignment for LLEMU text lines.
+func (l Lcd) SetTextAlign(alignment LcdTextAlign) {
+    extern.lcd_set_text_align(alignment.raw());
+}

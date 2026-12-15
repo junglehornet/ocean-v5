@@ -1,0 +1,97 @@
+package pros;
+
+extern u32 link_init(u8 port, buffer<const i8> link_id, i32 kind);
+extern u32 link_init_override(u8 port, buffer<const i8> link_id, i32 kind);
+extern bool link_connected(u8 port);
+extern u32 link_raw_receivable_size(u8 port);
+extern u32 link_raw_transmittable_size(u8 port);
+extern u32 link_transmit_raw(u8 port, *void data, u16 data_size);
+extern u32 link_receive_raw(u8 port, *void dest, u16 data_size);
+extern u32 link_transmit(u8 port, *void data, u16 data_size);
+extern u32 link_receive(u8 port, *void dest, u16 data_size);
+extern u32 link_clear_receive_buf(u8 port);
+
+LinkBufferSize: const int = 512;
+
+// LinkType is link_type_e_t: receiver or transmitter role.
+enum LinkType { Receiver, Transmitter, }
+
+func (t LinkType) raw() i32 {
+    match (t) {
+        LinkType.Receiver => return 0;
+        LinkType.Transmitter => return 1;
+    }
+    return 0;
+}
+
+// Link is a VEXlink robot-to-robot radio connection.
+struct Link { port u8; }
+
+// NewLink initializes a VEXlink radio on port (1-21) with a unique linkId.
+func NewLink(port int, linkId string, kind LinkType) Link {
+    l := Link{smartPort(port)};
+    id := cstr(linkId);
+    extern.link_init(l.port, id.data, kind.raw());
+    return l;
+}
+
+// NewLinkOverride initializes a VEXlink radio and overrides the controller radio.
+func NewLinkOverride(port int, linkId string, kind LinkType) Link {
+    l := Link{smartPort(port)};
+    id := cstr(linkId);
+    extern.link_init_override(l.port, id.data, kind.raw());
+    return l;
+}
+
+func (l Link) Port() int { return l.port->int; }
+
+func (l Link) Connected() bool { return extern.link_connected(l.port); }
+
+// RawReceivableSize returns the number of bytes available to read, or ErrInt.
+func (l Link) RawReceivableSize() int { return extern.link_raw_receivable_size(l.port)->i32->int; }
+
+// RawTransmittableSize returns the free bytes in the transmit buffer, or ErrInt.
+func (l Link) RawTransmittableSize() int {
+    return extern.link_raw_transmittable_size(l.port)->i32->int;
+}
+
+// TransmitRaw sends raw bytes and returns the number of bytes transmitted (or ErrInt).
+func (l Link) TransmitRaw(data []u8) int {
+    if (len(data) == 0) return 0;
+    return extern.link_transmit_raw(l.port, data.data -> (*void), len(data)->u16)->i32->int;
+}
+
+// ReceiveRaw reads up to maxBytes raw bytes into a returned slice.
+func (l Link) ReceiveRaw(maxBytes int) []u8 {
+    if (maxBytes <= 0) return {};
+    buf := [maxBytes]u8;
+    n := extern.link_receive_raw(l.port, buf.data -> (*void), maxBytes->u16)->i32->int;
+    if (n <= 0 || IsErr(n)) return {};
+    if (n > maxBytes) n = maxBytes;
+    out: []u8;
+    for (i := 0; i < n; i++) { out.append(buf[i]); }
+    return out;
+}
+
+// Transmit sends a packeted message (start byte + checksum) and returns bytes sent (or ErrInt).
+func (l Link) Transmit(data []u8) int {
+    if (len(data) == 0) return 0;
+    return extern.link_transmit(l.port, data.data -> (*void), len(data)->u16)->i32->int;
+}
+
+// ReceiveExact reads a packeted message of exactly size bytes (1-65535).
+// PROS requires size to equal the queued packet's payload length; a size
+// mismatch flushes and discards the receive buffer and returns empty.
+func (l Link) ReceiveExact(size int) []u8 {
+    if (size <= 0 || size > 65535) return {};
+    buf := [size]u8;
+    n := extern.link_receive(l.port, buf.data -> (*void), size->u16)->i32->int;
+    if (n != size || IsErr(n)) return {};
+    out: []u8;
+    for (i := 0; i < n; i++) { out.append(buf[i]); }
+    return out;
+}
+
+func (l Link) ClearReceiveBuf() bool {
+    return extern.link_clear_receive_buf(l.port)->i32 != ErrInt->i32;
+}

@@ -1,9 +1,43 @@
 package pros;
 
+// TaskFn is task_fn_t: a C task entry point (`extern func myTask(param *void)`).
+type TaskFn = extern func(*void) void;
+
 extern u32 millis();
 extern u64 micros();
 extern void delay(u32 milliseconds);
+extern void task_delay(u32 milliseconds);
 extern void task_delay_until(*u32 prev_time, u32 delta);
+extern *void task_create(TaskFn function, *void parameters, u32 prio, u16 stack_depth, buffer<const i8> name);
+extern void task_delete(*void task);
+extern u32 task_get_priority(*void task);
+extern void task_set_priority(*void task, u32 prio);
+extern i32 task_get_state(*void task);
+extern void task_suspend(*void task);
+extern void task_resume(*void task);
+extern u32 task_get_count();
+extern buffer<i8> task_get_name(*void task);
+extern *void task_get_by_name(buffer<const i8> name);
+extern *void task_get_current();
+extern u32 task_notify(*void task);
+extern void ocean_task_join(*void task);
+extern u32 task_notify_ext(*void task, u32 value, i32 action, *u32 prev_value);
+extern u32 task_notify_take(bool clear_on_exit, u32 timeout);
+extern bool task_notify_clear(*void task);
+extern *void mutex_create();
+extern bool mutex_take(*void mutex, u32 timeout);
+extern bool mutex_give(*void mutex);
+extern *void mutex_recursive_create();
+extern bool mutex_recursive_take(*void mutex, u32 timeout);
+extern bool mutex_recursive_give(*void mutex);
+extern void mutex_delete(*void mutex);
+
+TaskPriorityMax: const int = 16;
+TaskPriorityMin: const int = 1;
+TaskPriorityDefault: const int = 8;
+TaskStackDepthDefault: const int = 0x2000;
+TaskStackDepthMin: const int = 0x200;
+TimeoutMax: const u32 = 0xFFFFFFFF;
 
 // Millis returns milliseconds since PROS started.
 func Millis() int { return extern.millis()->int; }
@@ -23,3 +57,105 @@ func NewTimer() Timer { return Timer{extern.millis()}; }
 
 // Wait blocks until ms milliseconds after the previous Wait (or NewTimer).
 func (t *Timer) Wait(ms int) { extern.task_delay_until(&t.last, ms->u32); }
+
+// TaskState is task_state_e_t.
+enum TaskState { Running, Ready, Blocked, Suspended, Deleted, Invalid, }
+
+func taskStateFrom(value i32) TaskState {
+    if (value == 0) return TaskState.Running;
+    if (value == 1) return TaskState.Ready;
+    if (value == 2) return TaskState.Blocked;
+    if (value == 3) return TaskState.Suspended;
+    if (value == 4) return TaskState.Deleted;
+    return TaskState.Invalid;
+}
+
+// NotifyAction is notify_action_e_t.
+enum NotifyAction { None, Bits, Incr, Overwrite, NoOverwrite, }
+
+func (a NotifyAction) raw() i32 {
+    match (a) {
+        NotifyAction.None => return 0;
+        NotifyAction.Bits => return 1;
+        NotifyAction.Incr => return 2;
+        NotifyAction.Overwrite => return 3;
+        NotifyAction.NoOverwrite => return 4;
+    }
+    return 0;
+}
+
+// Task is a handle to a PROS FreeRTOS task.
+struct Task { handle *void; }
+
+// CreateTask starts a new PROS task with default priority and stack depth.
+func CreateTask(fn TaskFn, param *void, name string) Task {
+    return CreateTaskWith(fn, param, TaskPriorityDefault, TaskStackDepthDefault, name);
+}
+
+// CreateTaskWith starts a new PROS task with explicit priority and stack depth (words).
+func CreateTaskWith(fn TaskFn, param *void, prio, stackDepth int, name string) Task {
+    cname := cstr(name);
+    return Task{extern.task_create(fn, param, prio->u32, stackDepth->u16, cname.data)};
+}
+
+// CurrentTask returns a handle to the currently running task.
+func CurrentTask() Task { return Task{extern.task_get_current()}; }
+
+// TaskByName looks up a task by name; check IsValid().
+func TaskByName(name string) Task {
+    cname := cstr(name);
+    return Task{extern.task_get_by_name(cname.data)};
+}
+
+// TaskCount returns the number of tasks currently managed by the kernel.
+func TaskCount() int { return extern.task_get_count()->int; }
+
+// TaskNotifyTake waits for the calling task's notification value to become nonzero.
+func TaskNotifyTake(clearOnExit bool, timeout u32) u32 {
+    return extern.task_notify_take(clearOnExit, timeout);
+}
+
+func (t Task) IsValid() bool { return t.handle != zero(*void); }
+func (t Task) Delete() { extern.task_delete(t.handle); }
+func (t Task) Priority() int { return extern.task_get_priority(t.handle)->int; }
+func (t Task) SetPriority(prio int) { extern.task_set_priority(t.handle, prio->u32); }
+func (t Task) State() TaskState { return taskStateFrom(extern.task_get_state(t.handle)); }
+func (t Task) Suspend() { extern.task_suspend(t.handle); }
+func (t Task) Resume() { extern.task_resume(t.handle); }
+func (t Task) Join() { extern.ocean_task_join(t.handle); }
+func (t Task) Notify() bool { return extern.task_notify(t.handle) != 0; }
+func (t Task) NotifyClear() bool { return extern.task_notify_clear(t.handle); }
+
+// NotifyExt sends a notification action and returns (status, previousValue).
+func (t Task) NotifyExt(value u32, action NotifyAction) (u32, u32) {
+    prev: u32 = 0;
+    status := extern.task_notify_ext(t.handle, value, action.raw(), &prev);
+    return status, prev;
+}
+
+// Name returns the task's name.
+func (t Task) Name() string {
+    raw := extern.task_get_name(t.handle);
+    if (raw == zero(buffer<i8>)) return "";
+    out: []i8;
+    for (i := 0; i < 64 && raw[i] != 0; i++) { out.append(raw[i]); }
+    return out -> string;
+}
+
+// Mutex is a PROS FreeRTOS mutex.
+struct Mutex { handle *void; }
+
+func NewMutex() Mutex { return Mutex{extern.mutex_create()}; }
+func (m Mutex) IsValid() bool { return m.handle != zero(*void); }
+func (m Mutex) Take(timeout u32) bool { return extern.mutex_take(m.handle, timeout); }
+func (m Mutex) Give() bool { return extern.mutex_give(m.handle); }
+func (m Mutex) Delete() { extern.mutex_delete(m.handle); }
+
+// RecursiveMutex is a PROS FreeRTOS recursive mutex.
+struct RecursiveMutex { handle *void; }
+
+func NewRecursiveMutex() RecursiveMutex { return RecursiveMutex{extern.mutex_recursive_create()}; }
+func (m RecursiveMutex) IsValid() bool { return m.handle != zero(*void); }
+func (m RecursiveMutex) Take(timeout u32) bool { return extern.mutex_recursive_take(m.handle, timeout); }
+func (m RecursiveMutex) Give() bool { return extern.mutex_recursive_give(m.handle); }
+func (m RecursiveMutex) Delete() { extern.mutex_delete(m.handle); }

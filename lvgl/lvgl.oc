@@ -1,0 +1,387 @@
+// Package lvgl wraps PROS 4's liblvgl (LVGL 9.2) GUI library for the VEX V5 brain.
+//
+// Every LVGL widget is represented by Obj, matching LVGL's C object hierarchy so
+// positioning, styling, layout, and event methods work uniformly on every widget.
+// Colors pass by value as lv_color_t using Ocean v0.5.0's struct-by-value C interop,
+// and event/timer callbacks use C function pointers (`&extern.myCallback`).
+package lvgl;
+
+// TimerCallback is lv_timer_cb_t: a C callback invoked periodically by an LVGL timer.
+type TimerCallback = extern func(*void) void;
+
+extern *void lv_screen_active();
+extern *void lv_layer_top();
+extern *void lv_layer_sys();
+extern *void lv_layer_bottom();
+extern void lv_screen_load(*void scr);
+extern void lv_screen_load_anim(*void scr, i32 anim_type, u32 time, u32 delay, bool auto_del);
+extern i32 lv_pct(i32 x);
+extern *const void lv_theme_get_font_small(*void obj);
+extern *const void lv_theme_get_font_normal(*void obj);
+extern *const void lv_theme_get_font_large(*void obj);
+extern Color lv_theme_get_color_primary(*void obj);
+extern Color lv_theme_get_color_secondary(*void obj);
+extern *void lv_timer_create(TimerCallback cb, u32 period, *void user_data);
+extern void lv_timer_delete(*void timer);
+extern void lv_timer_pause(*void timer);
+extern void lv_timer_resume(*void timer);
+extern void lv_timer_set_period(*void timer, u32 period);
+extern void lv_timer_ready(*void timer);
+extern void lv_timer_reset(*void timer);
+extern void lv_timer_set_repeat_count(*void timer, i32 repeat_count);
+extern *void lv_timer_get_user_data(*void timer);
+
+// cstr copies text into a NUL-terminated byte array for C calls.
+func cstr(text string) []i8 {
+    bytes := text -> ([]i8);
+    bytes.append(0);
+    return bytes;
+}
+
+// fromCstr copies a NUL-terminated C string into an Ocean string.
+func fromCstr(raw buffer<const i8>) string {
+    if (raw == zero(buffer<const i8>)) return "";
+    out: []i8;
+    for (i := 0; i < 4096 && raw[i] != 0; i++) { out.append(raw[i]); }
+    return out -> string;
+}
+
+// Color is lv_color_t (RGB888, passed by value to LVGL 9 functions).
+struct Color {
+    Blue u8;
+    Green u8;
+    Red u8;
+}
+
+// ColorHex builds a Color from a 24-bit 0xRRGGBB integer.
+func ColorHex(rgb u32) Color {
+    return Color{
+        Blue: (rgb & 0xFF)->u8,
+        Green: ((rgb >> 8) & 0xFF)->u8,
+        Red: ((rgb >> 16) & 0xFF)->u8,
+    };
+}
+
+// ColorRgb builds a Color from 0-255 red, green, and blue channels.
+func ColorRgb(r, g, b int) Color {
+    return Color{Blue: b->u8, Green: g->u8, Red: r->u8};
+}
+
+// Common color helpers.
+func ColorBlack() Color { return ColorHex(0x000000); }
+func ColorWhite() Color { return ColorHex(0xFFFFFF); }
+func ColorRed() Color { return ColorHex(0xFF0000); }
+func ColorGreen() Color { return ColorHex(0x00C853); }
+func ColorBlue() Color { return ColorHex(0x2196F3); }
+func ColorYellow() Color { return ColorHex(0xFFEB3B); }
+func ColorOrange() Color { return ColorHex(0xFF9800); }
+func ColorCyan() Color { return ColorHex(0x00BCD4); }
+func ColorPurple() Color { return ColorHex(0x9C27B0); }
+func ColorGray() Color { return ColorHex(0x808080); }
+func ColorDarkGray() Color { return ColorHex(0x2B2B2B); }
+
+// Opacity constants (lv_opa_t).
+OpaTransp: const u8 = 0;
+Opa0: const u8 = 0;
+Opa10: const u8 = 25;
+Opa20: const u8 = 51;
+Opa30: const u8 = 76;
+Opa40: const u8 = 102;
+Opa50: const u8 = 127;
+Opa60: const u8 = 153;
+Opa70: const u8 = 178;
+Opa80: const u8 = 204;
+Opa90: const u8 = 229;
+Opa100: const u8 = 255;
+OpaCover: const u8 = 255;
+
+// SizeContent is LV_SIZE_CONTENT: size an object to wrap its children.
+SizeContent: const int = 0x3FFFFFFF;
+
+// Pct converts a percentage (0-1000) to an LVGL percentage coordinate.
+func Pct(percent int) int { return extern.lv_pct(percent->i32)->int; }
+
+// Point is lv_point_t.
+struct Point { X, Y i32; }
+
+// Area is lv_area_t.
+struct Area { X1, Y1, X2, Y2 i32; }
+
+// Widget parts (lv_part_t). Combine with State constants using `|` as a style selector.
+PartMain: const u32 = 0x000000;
+PartScrollbar: const u32 = 0x010000;
+PartIndicator: const u32 = 0x020000;
+PartKnob: const u32 = 0x030000;
+PartSelected: const u32 = 0x040000;
+PartItems: const u32 = 0x050000;
+PartCursor: const u32 = 0x060000;
+PartAny: const u32 = 0x0F0000;
+
+// Widget states (lv_state_t).
+StateDefault: const u32 = 0x0000;
+StateChecked: const u32 = 0x0001;
+StateFocused: const u32 = 0x0002;
+StateFocusKey: const u32 = 0x0004;
+StateEdited: const u32 = 0x0008;
+StateHovered: const u32 = 0x0010;
+StatePressed: const u32 = 0x0020;
+StateScrolled: const u32 = 0x0040;
+StateDisabled: const u32 = 0x0080;
+StateAny: const u32 = 0xFFFF;
+
+// Object flags (lv_obj_flag_t).
+FlagHidden: const u32 = 0x00000001;
+FlagClickable: const u32 = 0x00000002;
+FlagClickFocusable: const u32 = 0x00000004;
+FlagCheckable: const u32 = 0x00000008;
+FlagScrollable: const u32 = 0x00000010;
+FlagScrollElastic: const u32 = 0x00000020;
+FlagScrollMomentum: const u32 = 0x00000040;
+FlagScrollOne: const u32 = 0x00000080;
+FlagEventBubble: const u32 = 0x00004000;
+FlagIgnoreLayout: const u32 = 0x00020000;
+FlagFloating: const u32 = 0x00040000;
+FlagOverflowVisible: const u32 = 0x00100000;
+FlagFlexInNewTrack: const u32 = 0x00200000;
+
+// Directions (lv_dir_t).
+DirNone: const u32 = 0x00;
+DirLeft: const u32 = 0x01;
+DirRight: const u32 = 0x02;
+DirTop: const u32 = 0x04;
+DirBottom: const u32 = 0x08;
+DirHor: const u32 = 0x03;
+DirVer: const u32 = 0x0C;
+DirAll: const u32 = 0x0F;
+
+// Border sides (lv_border_side_t).
+BorderSideNone: const u32 = 0x00;
+BorderSideBottom: const u32 = 0x01;
+BorderSideTop: const u32 = 0x02;
+BorderSideLeft: const u32 = 0x04;
+BorderSideRight: const u32 = 0x08;
+BorderSideFull: const u32 = 0x0F;
+BorderSideInternal: const u32 = 0x10;
+
+// Align is lv_align_t.
+enum Align {
+    Default,
+    TopLeft,
+    TopMid,
+    TopRight,
+    BottomLeft,
+    BottomMid,
+    BottomRight,
+    LeftMid,
+    RightMid,
+    Center,
+    OutTopLeft,
+    OutTopMid,
+    OutTopRight,
+    OutBottomLeft,
+    OutBottomMid,
+    OutBottomRight,
+    OutLeftTop,
+    OutLeftMid,
+    OutLeftBottom,
+    OutRightTop,
+    OutRightMid,
+    OutRightBottom,
+}
+
+func (a Align) raw() i32 {
+    match (a) {
+        Align.Default => return 0;
+        Align.TopLeft => return 1;
+        Align.TopMid => return 2;
+        Align.TopRight => return 3;
+        Align.BottomLeft => return 4;
+        Align.BottomMid => return 5;
+        Align.BottomRight => return 6;
+        Align.LeftMid => return 7;
+        Align.RightMid => return 8;
+        Align.Center => return 9;
+        Align.OutTopLeft => return 10;
+        Align.OutTopMid => return 11;
+        Align.OutTopRight => return 12;
+        Align.OutBottomLeft => return 13;
+        Align.OutBottomMid => return 14;
+        Align.OutBottomRight => return 15;
+        Align.OutLeftTop => return 16;
+        Align.OutLeftMid => return 17;
+        Align.OutLeftBottom => return 18;
+        Align.OutRightTop => return 19;
+        Align.OutRightMid => return 20;
+        Align.OutRightBottom => return 21;
+    }
+    return 0;
+}
+
+// TextAlign is lv_text_align_t.
+enum TextAlign { Auto, Left, Center, Right, }
+
+func (a TextAlign) raw() i32 {
+    match (a) {
+        TextAlign.Auto => return 0;
+        TextAlign.Left => return 1;
+        TextAlign.Center => return 2;
+        TextAlign.Right => return 3;
+    }
+    return 0;
+}
+
+// GradDir is lv_grad_dir_t.
+enum GradDir { None, Ver, Hor, }
+
+func (d GradDir) raw() i32 {
+    match (d) {
+        GradDir.None => return 0;
+        GradDir.Ver => return 1;
+        GradDir.Hor => return 2;
+    }
+    return 0;
+}
+
+// ScreenAnim is lv_screen_load_anim_t.
+enum ScreenAnim {
+    None,
+    OverLeft,
+    OverRight,
+    OverTop,
+    OverBottom,
+    MoveLeft,
+    MoveRight,
+    MoveTop,
+    MoveBottom,
+    FadeIn,
+    FadeOut,
+    OutLeft,
+    OutRight,
+    OutTop,
+    OutBottom,
+}
+
+func (a ScreenAnim) raw() i32 {
+    match (a) {
+        ScreenAnim.None => return 0;
+        ScreenAnim.OverLeft => return 1;
+        ScreenAnim.OverRight => return 2;
+        ScreenAnim.OverTop => return 3;
+        ScreenAnim.OverBottom => return 4;
+        ScreenAnim.MoveLeft => return 5;
+        ScreenAnim.MoveRight => return 6;
+        ScreenAnim.MoveTop => return 7;
+        ScreenAnim.MoveBottom => return 8;
+        ScreenAnim.FadeIn => return 9;
+        ScreenAnim.FadeOut => return 10;
+        ScreenAnim.OutLeft => return 11;
+        ScreenAnim.OutRight => return 12;
+        ScreenAnim.OutTop => return 13;
+        ScreenAnim.OutBottom => return 14;
+    }
+    return 0;
+}
+
+// FlexFlow is lv_flex_flow_t.
+enum FlexFlow {
+    Row,
+    Column,
+    RowWrap,
+    RowReverse,
+    RowWrapReverse,
+    ColumnWrap,
+    ColumnReverse,
+    ColumnWrapReverse,
+}
+
+func (f FlexFlow) raw() i32 {
+    match (f) {
+        FlexFlow.Row => return 0x00;
+        FlexFlow.Column => return 0x01;
+        FlexFlow.RowWrap => return 0x04;
+        FlexFlow.RowReverse => return 0x08;
+        FlexFlow.RowWrapReverse => return 0x0C;
+        FlexFlow.ColumnWrap => return 0x05;
+        FlexFlow.ColumnReverse => return 0x09;
+        FlexFlow.ColumnWrapReverse => return 0x0D;
+    }
+    return 0;
+}
+
+// FlexAlign is lv_flex_align_t.
+enum FlexAlign { Start, End, Center, SpaceEvenly, SpaceAround, SpaceBetween, }
+
+func (a FlexAlign) raw() i32 {
+    match (a) {
+        FlexAlign.Start => return 0;
+        FlexAlign.End => return 1;
+        FlexAlign.Center => return 2;
+        FlexAlign.SpaceEvenly => return 3;
+        FlexAlign.SpaceAround => return 4;
+        FlexAlign.SpaceBetween => return 5;
+    }
+    return 0;
+}
+
+// Screen helpers.
+
+// ScreenActive returns the currently displayed screen on the V5 brain.
+func ScreenActive() Obj { return Obj{extern.lv_screen_active()}; }
+
+// LayerTop returns the overlay layer drawn above all screens.
+func LayerTop() Obj { return Obj{extern.lv_layer_top()}; }
+
+// LayerSys returns the system layer drawn above LayerTop.
+func LayerSys() Obj { return Obj{extern.lv_layer_sys()}; }
+
+// LayerBottom returns the layer drawn behind the active screen.
+func LayerBottom() Obj { return Obj{extern.lv_layer_bottom()}; }
+
+// NewScreen creates a new detached screen (an Obj with no parent).
+func NewScreen() Obj { return NewObj(Obj{zero(*void)}); }
+
+// ScreenLoad switches the brain display to scr.
+func ScreenLoad(scr Obj) { extern.lv_screen_load(scr.ptr); }
+
+// ScreenLoadAnim switches to scr with an animation.
+func ScreenLoadAnim(scr Obj, anim ScreenAnim, timeMs, delayMs int, autoDel bool) {
+    extern.lv_screen_load_anim(scr.ptr, anim.raw(), timeMs->u32, delayMs->u32, autoDel);
+}
+
+// Font is an opaque handle to a const lv_font_t.
+struct Font { ptr *const void; }
+
+func (f Font) IsValid() bool { return f.ptr != zero(*const void); }
+
+// ThemeFontSmall returns the active theme's small font for obj.
+func ThemeFontSmall(obj Obj) Font { return Font{extern.lv_theme_get_font_small(obj.ptr)}; }
+
+// ThemeFontNormal returns the active theme's normal font for obj.
+func ThemeFontNormal(obj Obj) Font { return Font{extern.lv_theme_get_font_normal(obj.ptr)}; }
+
+// ThemeFontLarge returns the active theme's large font for obj.
+func ThemeFontLarge(obj Obj) Font { return Font{extern.lv_theme_get_font_large(obj.ptr)}; }
+
+// ThemeColorPrimary returns the active theme's primary color for obj.
+func ThemeColorPrimary(obj Obj) Color { return extern.lv_theme_get_color_primary(obj.ptr); }
+
+// ThemeColorSecondary returns the active theme's secondary color for obj.
+func ThemeColorSecondary(obj Obj) Color { return extern.lv_theme_get_color_secondary(obj.ptr); }
+
+// Timer is a periodic LVGL timer (lv_timer_t*).
+struct Timer { ptr *void; }
+
+// CreateTimer creates a periodic LVGL timer calling cb every periodMs milliseconds.
+func CreateTimer(cb TimerCallback, periodMs int, userData *void) Timer {
+    return Timer{extern.lv_timer_create(cb, periodMs->u32, userData)};
+}
+
+func (t Timer) IsValid() bool { return t.ptr != zero(*void); }
+func (t Timer) Delete() { extern.lv_timer_delete(t.ptr); }
+func (t Timer) Pause() { extern.lv_timer_pause(t.ptr); }
+func (t Timer) Resume() { extern.lv_timer_resume(t.ptr); }
+func (t Timer) SetPeriod(periodMs int) { extern.lv_timer_set_period(t.ptr, periodMs->u32); }
+func (t Timer) Ready() { extern.lv_timer_ready(t.ptr); }
+func (t Timer) Reset() { extern.lv_timer_reset(t.ptr); }
+func (t Timer) SetRepeatCount(count int) { extern.lv_timer_set_repeat_count(t.ptr, count->i32); }
+func (t Timer) UserData() *void { return extern.lv_timer_get_user_data(t.ptr); }
